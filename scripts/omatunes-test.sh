@@ -32,6 +32,17 @@ if [ -z "${WGPU_BACKEND:-}" ]; then
   export WGPU_BACKEND="gl,vulkan"
 fi
 mkdir -p "$HOME/.config/omatunes" "$XDG_CONFIG_HOME/omatunes" "$XDG_DATA_HOME" "$XDG_CACHE_HOME"
+# Copy real db.json, library_cache.json, and stats.json so the test runner has real library data without touching real configs
+if [ -f "$REAL_HOME/.config/omatunes/db.json" ] && [ ! -f "$HOME/.config/omatunes/db.json" ]; then
+  cp "$REAL_HOME/.config/omatunes/db.json" "$HOME/.config/omatunes/db.json" 2>/dev/null || true
+fi
+if [ -f "$REAL_HOME/.config/omatunes/library_cache.json" ] && [ ! -f "$HOME/.config/omatunes/library_cache.json" ]; then
+  cp "$REAL_HOME/.config/omatunes/library_cache.json" "$HOME/.config/omatunes/library_cache.json" 2>/dev/null || true
+fi
+if [ -f "$REAL_HOME/.config/omatunes/stats.json" ] && [ ! -f "$HOME/.config/omatunes/stats.json" ]; then
+  cp "$REAL_HOME/.config/omatunes/stats.json" "$HOME/.config/omatunes/stats.json" 2>/dev/null || true
+  python3 -c "import json; p = '$HOME/.config/omatunes/stats.json'; d = json.load(open(p)); d['legacy_tracks']=0; d['legacy_minutes']=0.0; json.dump(d, open(p, 'w'), indent=4)" 2>/dev/null || true
+fi
 # Pre-create config with real music_dir so scan finds real library (not isolated HOME/Music)
 if [ ! -f "$HOME/.config/omatunes/config.toml" ]; then
   cat > "$HOME/.config/omatunes/config.toml" << 'EOF'

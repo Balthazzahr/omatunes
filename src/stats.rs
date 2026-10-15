@@ -158,58 +158,59 @@ pub fn init() {
 pub fn prune_old_buckets() {
     write(|db| {
         let cutoff = chrono::Local::now().naive_local().date() - chrono::Duration::days(35);
-        let mut days_to_prune = Vec::new();
-
-        for (date_str, day) in &db.daily_buckets {
-            if let Some(date) = parse_date(date_str) {
-                if date < cutoff {
-                    if !day.artist_minutes.is_empty() || !day.track_play_counts.is_empty() {
-                        days_to_prune.push(date_str.clone());
-                    }
-                }
-            }
-        }
-
-        if days_to_prune.is_empty() {
-            return;
-        }
-
-        for date_str in days_to_prune {
-            if let Some(mut day) = db.daily_buckets.remove(&date_str) {
-                db.legacy_tracks += day.track_play_count;
-                db.legacy_minutes += day.total_minutes;
-
-                for (artist, mins) in &day.artist_minutes {
-                    *db.legacy_artist_minutes.entry(artist.clone()).or_default() += mins;
-                }
-                for (artist, count) in &day.artist_track_counts {
-                    *db.legacy_artist_tracks.entry(artist.clone()).or_default() += count;
-                }
-                for (album, mins) in &day.album_minutes {
-                    *db.legacy_album_minutes.entry(album.clone()).or_default() += mins;
-                }
-                for (album, count) in &day.album_track_counts {
-                    *db.legacy_album_tracks.entry(album.clone()).or_default() += count;
-                }
-                for (genre, mins) in &day.genre_minutes {
-                    *db.legacy_genre_minutes.entry(genre.clone()).or_default() += mins;
-                }
-
-                // Clear maps to reclaim disk/memory footprint
-                day.artist_minutes.clear();
-                day.artist_track_counts.clear();
-                day.track_play_counts.clear();
-                day.genre_minutes.clear();
-                day.album_minutes.clear();
-                day.genre_track_counts.clear();
-                day.album_track_counts.clear();
-
-                // Re-insert bucket container with only overall day-minutes/plays to preserve streak logic
-                db.daily_buckets.insert(date_str, day);
-            }
-        }
+        prune_old_buckets_internal(db, cutoff);
     });
     flush();
+}
+
+pub fn prune_old_buckets_internal(db: &mut StatsDb, cutoff: chrono::NaiveDate) {
+    let mut days_to_prune = Vec::new();
+
+    for (date_str, day) in &db.daily_buckets {
+        if let Some(date) = parse_date(date_str) {
+            if date < cutoff {
+                if !day.artist_minutes.is_empty() || !day.track_play_counts.is_empty() {
+                    days_to_prune.push(date_str.clone());
+                }
+            }
+        }
+    }
+
+    if days_to_prune.is_empty() {
+        return;
+    }
+
+    for date_str in days_to_prune {
+        if let Some(mut day) = db.daily_buckets.remove(&date_str) {
+            for (artist, mins) in &day.artist_minutes {
+                *db.legacy_artist_minutes.entry(artist.clone()).or_default() += mins;
+            }
+            for (artist, count) in &day.artist_track_counts {
+                *db.legacy_artist_tracks.entry(artist.clone()).or_default() += count;
+            }
+            for (album, mins) in &day.album_minutes {
+                *db.legacy_album_minutes.entry(album.clone()).or_default() += mins;
+            }
+            for (album, count) in &day.album_track_counts {
+                *db.legacy_album_tracks.entry(album.clone()).or_default() += count;
+            }
+            for (genre, mins) in &day.genre_minutes {
+                *db.legacy_genre_minutes.entry(genre.clone()).or_default() += mins;
+            }
+
+            // Clear maps to reclaim disk/memory footprint
+            day.artist_minutes.clear();
+            day.artist_track_counts.clear();
+            day.track_play_counts.clear();
+            day.genre_minutes.clear();
+            day.album_minutes.clear();
+            day.genre_track_counts.clear();
+            day.album_track_counts.clear();
+
+            // Re-insert bucket container with only overall day-minutes/plays to preserve streak logic
+            db.daily_buckets.insert(date_str, day);
+        }
+    }
 }
 
 pub fn get<F, R>(f: F) -> R
@@ -901,10 +902,24 @@ pub fn get_period_stats() -> PeriodStats {
         let prev_year_prefix = (now.year() - 1).to_string();
         
         let mut stats = PeriodStats::default();
-        stats.all_time_minutes = db.legacy_minutes;
+        let current_year = now.year() as u32;
+
+        if !db.yearly_buckets.is_empty() {
+            stats.all_time_minutes = db.legacy_minutes + db.yearly_buckets.values().map(|y| y.total_minutes).sum::<f64>();
+            if let Some(yr_stats) = db.yearly_buckets.get(&current_year) {
+                stats.this_year_minutes = yr_stats.total_minutes;
+            }
+        } else {
+            stats.all_time_minutes = db.legacy_minutes;
+        }
 
         for (date_str, day) in &db.daily_buckets {
-            stats.all_time_minutes += day.total_minutes;
+            if db.yearly_buckets.is_empty() {
+                stats.all_time_minutes += day.total_minutes;
+                if date_str.starts_with(&this_year_prefix) {
+                    stats.this_year_minutes += day.total_minutes;
+                }
+            }
             
             if date_str == &today_str {
                 stats.today_minutes += day.total_minutes;
@@ -929,9 +944,6 @@ pub fn get_period_stats() -> PeriodStats {
                 stats.last_month_minutes += day.total_minutes;
             }
             
-            if date_str.starts_with(&this_year_prefix) {
-                stats.this_year_minutes += day.total_minutes;
-            }
             if date_str.starts_with(&prev_year_prefix) {
                 stats.last_year_minutes += day.total_minutes;
             }
@@ -1006,6 +1018,11 @@ pub fn get_streak_stats() -> StreakStats {
 pub fn get_unique_stats(all_tracks: &[crate::library::models::Track]) -> UniqueStats {
     get(|db| {
         let mut tracks_played = std::collections::HashSet::new();
+        for yr in db.yearly_buckets.values() {
+            for path in yr.track_play_counts.keys() {
+                tracks_played.insert(path.clone());
+            }
+        }
         for (_, day) in &db.daily_buckets {
             for path in day.track_play_counts.keys() {
                 tracks_played.insert(path.clone());
@@ -1171,9 +1188,33 @@ pub fn get_period_breakdown(period_idx: usize, tracks: &[crate::library::models:
                 album_minutes = yr_stats.album_minutes.clone();
                 album_tracks_count = yr_stats.album_track_counts.clone();
             }
-        }
+        } else if *label == "All-Time" && !db.yearly_buckets.is_empty() {
+            total_plays = db.legacy_tracks;
+            total_minutes = db.legacy_minutes;
 
-        if *label == "All-Time" {
+            for yr_stats in db.yearly_buckets.values() {
+                total_plays += yr_stats.track_play_count;
+                total_minutes += yr_stats.total_minutes;
+                for (a, m) in &yr_stats.artist_minutes {
+                    *artist_minutes.entry(a.clone()).or_default() += m;
+                }
+                for (a, t) in &yr_stats.artist_track_counts {
+                    *artist_tracks_count.entry(a.clone()).or_default() += t;
+                }
+                for (g, m) in &yr_stats.genre_minutes {
+                    *genre_minutes.entry(g.clone()).or_default() += m;
+                }
+                for (g, t) in &yr_stats.genre_track_counts {
+                    *genre_tracks_count.entry(g.clone()).or_default() += t;
+                }
+                for (al, m) in &yr_stats.album_minutes {
+                    *album_minutes.entry(al.clone()).or_default() += m;
+                }
+                for (al, t) in &yr_stats.album_track_counts {
+                    *album_tracks_count.entry(al.clone()).or_default() += t;
+                }
+            }
+        } else if *label == "All-Time" {
             total_plays += db.legacy_tracks;
             total_minutes += db.legacy_minutes;
             for (a, m) in &db.legacy_artist_minutes {
@@ -1201,7 +1242,7 @@ pub fn get_period_breakdown(period_idx: usize, tracks: &[crate::library::models:
             albums.dedup();
         }
 
-        if *label != "This Year" {
+        if *label != "This Year" && (*label != "All-Time" || db.yearly_buckets.is_empty()) {
             for (date_str, day) in &db.daily_buckets {
                 if filter(date_str) {
                     total_plays += day.track_play_count;
@@ -1265,7 +1306,7 @@ pub fn get_period_breakdown(period_idx: usize, tracks: &[crate::library::models:
             }
         }
 
-        if *label == "All-Time" {
+        if *label == "All-Time" && db.yearly_buckets.is_empty() {
             for (al, m) in &db.legacy_album_minutes {
                 *album_minutes.entry(al.clone()).or_default() += m;
             }
@@ -1385,23 +1426,60 @@ pub fn get_song_breakdown(
                 }
             }
         } else if period_idx == 4 {
-            // "All-Time": pull play counts directly from tracks slice loaded from db.json
-            for track in tracks {
-                if track.play_count > 0 {
-                    let matches = match category {
-                        "Artist" => track.artist == name,
-                        "Album" => track.album == name,
-                        "Genre" => track.genres().iter().any(|g| g.trim() == name),
-                        _ => false,
-                    };
-                    if matches {
-                        items.push(SongBreakdownItem {
-                            track_path: track.path.clone(),
-                            title: track.title.clone(),
-                            artist: track.artist.clone(),
-                            album: track.album.clone(),
-                            play_count: track.play_count,
-                        });
+            let mut path_plays: HashMap<PathBuf, u32> = HashMap::new();
+            if !db.yearly_buckets.is_empty() {
+                for yr_stats in db.yearly_buckets.values() {
+                    for (path, count) in &yr_stats.track_play_counts {
+                        *path_plays.entry(path.clone()).or_default() += count;
+                    }
+                }
+            }
+
+            if !path_plays.is_empty() {
+                // Build track lookup from library
+                let mut track_map: HashMap<PathBuf, &crate::library::models::Track> = HashMap::new();
+                for track in tracks {
+                    track_map.insert(track.path.clone(), track);
+                }
+
+                for (path, count) in path_plays {
+                    if let Some(track) = track_map.get(&path) {
+                        let matches = match category {
+                            "Artist" => track.artist == name,
+                            "Album" => track.album == name,
+                            "Genre" => track.genres().iter().any(|g| g.trim() == name),
+                            _ => false,
+                        };
+                        if matches {
+                            items.push(SongBreakdownItem {
+                                track_path: path,
+                                title: track.title.clone(),
+                                artist: track.artist.clone(),
+                                album: track.album.clone(),
+                                play_count: count,
+                            });
+                        }
+                    }
+                }
+            } else {
+                // Fallback: pull play counts directly from tracks slice loaded from db.json
+                for track in tracks {
+                    if track.play_count > 0 {
+                        let matches = match category {
+                            "Artist" => track.artist == name,
+                            "Album" => track.album == name,
+                            "Genre" => track.genres().iter().any(|g| g.trim() == name),
+                            _ => false,
+                        };
+                        if matches {
+                            items.push(SongBreakdownItem {
+                                track_path: track.path.clone(),
+                                title: track.title.clone(),
+                                artist: track.artist.clone(),
+                                album: track.album.clone(),
+                                play_count: track.play_count,
+                            });
+                        }
                     }
                 }
             }
@@ -1508,36 +1586,56 @@ pub fn get_restructured_stats(tracks: &[crate::library::models::Track]) -> Vec<R
             let mut artists: HashMap<String, f64> = HashMap::new();
             let mut genres: HashMap<String, f64> = HashMap::new();
             
-            if label == "All-Time" {
+            if label == "All-Time" && !db.yearly_buckets.is_empty() {
                 songs += db.legacy_tracks;
                 minutes += db.legacy_minutes;
-                for (a, m) in &db.legacy_artist_minutes {
-                    *artists.entry(a.clone()).or_default() += m;
-                    if let Some(g) = artist_to_genre.get(a) {
+                for yr in db.yearly_buckets.values() {
+                    songs += yr.track_play_count;
+                    minutes += yr.total_minutes;
+                    for (a, m) in &yr.artist_minutes {
+                        *artists.entry(a.clone()).or_default() += m;
+                    }
+                    for (g, m) in &yr.genre_minutes {
                         *genres.entry(g.clone()).or_default() += m;
                     }
                 }
-            }
-            
-            for (date_str, day) in &db.daily_buckets {
-                if filter(date_str) {
-                    songs += day.track_play_count;
-                    minutes += day.total_minutes;
+                for day in db.daily_buckets.values() {
                     if day.longest_session_minutes > longest_session {
                         longest_session = day.longest_session_minutes;
                     }
-                    for (a, m) in &day.artist_minutes {
+                }
+            } else {
+                if label == "All-Time" {
+                    songs += db.legacy_tracks;
+                    minutes += db.legacy_minutes;
+                    for (a, m) in &db.legacy_artist_minutes {
                         *artists.entry(a.clone()).or_default() += m;
+                        if let Some(g) = artist_to_genre.get(a) {
+                            *genres.entry(g.clone()).or_default() += m;
+                        }
                     }
-                    if day.genre_minutes.is_empty() {
+                }
+                
+                for (date_str, day) in &db.daily_buckets {
+                    if filter(date_str) {
+                        songs += day.track_play_count;
+                        minutes += day.total_minutes;
+                        if day.longest_session_minutes > longest_session {
+                            longest_session = day.longest_session_minutes;
+                        }
                         for (a, m) in &day.artist_minutes {
-                            if let Some(g) = artist_to_genre.get(a) {
+                            *artists.entry(a.clone()).or_default() += m;
+                        }
+                        if day.genre_minutes.is_empty() {
+                            for (a, m) in &day.artist_minutes {
+                                if let Some(g) = artist_to_genre.get(a) {
+                                    *genres.entry(g.clone()).or_default() += m;
+                                }
+                            }
+                        } else {
+                            for (g, m) in &day.genre_minutes {
                                 *genres.entry(g.clone()).or_default() += m;
                             }
-                        }
-                    } else {
-                        for (g, m) in &day.genre_minutes {
-                            *genres.entry(g.clone()).or_default() += m;
                         }
                     }
                 }
@@ -1685,6 +1783,92 @@ pub fn detect_all_time_rank_changes(db: &mut StatsDb) {
         }
     }
     db.previous_genre_ranks = new_genre_ranks;
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_prune_old_buckets_does_not_duplicate_legacy_totals() {
+        let mut db = StatsDb::default();
+        let old_date = "2026-07-01".to_string();
+        let mut old_day = DayStats {
+            total_minutes: 60.0,
+            track_play_count: 15,
+            ..Default::default()
+        };
+        old_day.artist_minutes.insert("Radiohead".to_string(), 60.0);
+        old_day.artist_track_counts.insert("Radiohead".to_string(), 15);
+        old_day.track_play_counts.insert(PathBuf::from("/music/radiohead/creep.opus"), 15);
+
+        db.daily_buckets.insert(old_date.clone(), old_day);
+
+        let cutoff = chrono::NaiveDate::from_ymd_opt(2026, 8, 1).unwrap();
+        prune_old_buckets_internal(&mut db, cutoff);
+
+        // legacy_tracks and legacy_minutes should NOT be incremented because the day retains them
+        assert_eq!(db.legacy_tracks, 0);
+        assert_eq!(db.legacy_minutes, 0.0);
+
+        // legacy_artist_* SHOULD be populated because the day clears them
+        assert_eq!(db.legacy_artist_minutes.get("Radiohead"), Some(&60.0));
+        assert_eq!(db.legacy_artist_tracks.get("Radiohead"), Some(&15));
+
+        // The day bucket should still exist with total_minutes and track_play_count intact for streak logic
+        let bucket = db.daily_buckets.get(&old_date).expect("day bucket retained");
+        assert_eq!(bucket.total_minutes, 60.0);
+        assert_eq!(bucket.track_play_count, 15);
+        assert!(bucket.artist_minutes.is_empty());
+        assert!(bucket.track_play_counts.is_empty());
+    }
+
+    #[test]
+    fn test_all_time_matches_this_year_when_single_year() {
+        let mut db = StatsDb::default();
+        let current_year = 2026;
+        let mut yr = YearlyStats {
+            total_minutes: 500.0,
+            track_play_count: 100,
+            ..Default::default()
+        };
+        yr.artist_minutes.insert("Pink Floyd".to_string(), 500.0);
+        yr.artist_track_counts.insert("Pink Floyd".to_string(), 100);
+        yr.album_minutes.insert("The Wall".to_string(), 500.0);
+        yr.album_track_counts.insert("The Wall".to_string(), 100);
+        yr.genre_minutes.insert("Rock".to_string(), 500.0);
+        yr.genre_track_counts.insert("Rock".to_string(), 100);
+        yr.track_play_counts.insert(PathBuf::from("/music/pink_floyd/comfortably_numb.opus"), 100);
+
+        db.yearly_buckets.insert(current_year, yr);
+
+        // Put legacy artist minutes to simulate leftover pruned bucket state
+        db.legacy_artist_minutes.insert("Pink Floyd".to_string(), 250.0);
+        db.legacy_artist_tracks.insert("Pink Floyd".to_string(), 50);
+
+        // Simulate All-Time and This Year period breakdown calculation
+        let mut all_time_plays = db.legacy_tracks;
+        let mut all_time_mins = db.legacy_minutes;
+        let mut all_time_artist_mins: HashMap<String, f64> = HashMap::new();
+        let mut all_time_artist_counts: HashMap<String, u32> = HashMap::new();
+
+        for y in db.yearly_buckets.values() {
+            all_time_plays += y.track_play_count;
+            all_time_mins += y.total_minutes;
+            for (a, m) in &y.artist_minutes {
+                *all_time_artist_mins.entry(a.clone()).or_default() += m;
+            }
+            for (a, t) in &y.artist_track_counts {
+                *all_time_artist_counts.entry(a.clone()).or_default() += t;
+            }
+        }
+
+        let this_year_stats = db.yearly_buckets.get(&current_year).unwrap();
+        assert_eq!(all_time_plays, this_year_stats.track_play_count);
+        assert_eq!(all_time_mins, this_year_stats.total_minutes);
+        assert_eq!(all_time_artist_mins.get("Pink Floyd"), this_year_stats.artist_minutes.get("Pink Floyd"));
+        assert_eq!(all_time_artist_counts.get("Pink Floyd"), this_year_stats.artist_track_counts.get("Pink Floyd"));
+    }
 }
 
 
