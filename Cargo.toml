@@ -26,9 +26,6 @@ lofty = "0.21"
 # MPRIS2 (D-Bus)
 mpris-server = "0.8"
 
-# FFT for spectrum visualizer
-rustfft = "6.2"
-
 # Directory scanner
 walkdir = "2"
 rayon = "1.10"

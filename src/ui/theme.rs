@@ -569,14 +569,6 @@ pub fn album_header_active(_: &iced::Theme) -> container::Style {
     }
 }
 
-pub fn spectrum_bar_color(amplitude: f32) -> Color {
-    if amplitude < 0.5 {
-        lerp_color(green(), accent(), amplitude * 2.0)
-    } else {
-        lerp_color(accent(), red(), (amplitude - 0.5) * 2.0)
-    }
-}
-
 // ── Button Styles ──────────────────────────────────────────────────────────────
 
 pub fn primary_button(_: &iced::Theme, status: iced::widget::button::Status) -> iced::widget::button::Style {

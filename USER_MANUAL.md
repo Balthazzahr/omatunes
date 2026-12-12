@@ -7,21 +7,19 @@ If you just want to get playing, the short version is: point `music_dir` in your
 **Contents**
 1. [Player Controls & Album Art](#player-controls--album-art)
 2. [Resizing the Player Section](#resizing-the-player-section)
-3. [Visualizer](#visualizer)
-4. [Live Lyrics](#live-lyrics)
-5. [Listening Statistics & Leaderboards](#listening-statistics--leaderboards)
-6. [Sidebar & Search](#sidebar--search)
-7. [Library View & Track Table](#library-view--track-table)
-8. [The Song Menu](#the-song-menu)
-9. [Now Playing / Up Next Queue](#now-playing--up-next-queue)
-10. [ID3 Tag Editor](#id3-tag-editor)
-11. [Lyrics Tab in the Tag Editor](#lyrics-tab-in-the-tag-editor)
-12. [Online Lookup Helpers](#online-lookup-helpers)
-13. [Playlists & Smart Playlists](#playlists--smart-playlists)
-14. [Theming](#theming)
-15. [Waybar Integration](#waybar-integration)
-16. [Quickshell Integration](#Quickshell-Player-Module) 
-17. [Keybinding Reference](#keybinding-reference)
+3. [Listening Statistics & Leaderboards](#listening-statistics--leaderboards)
+4. [Sidebar & Search](#sidebar--search)
+5. [Library View & Track Table](#library-view--track-table)
+6. [The Song Menu](#the-song-menu)
+7. [Now Playing / Up Next Queue](#now-playing--up-next-queue)
+8. [ID3 Tag Editor](#id3-tag-editor)
+9. [Lyrics Tab in the Tag Editor](#lyrics-tab-in-the-tag-editor)
+10. [Online Lookup Helpers](#online-lookup-helpers)
+11. [Playlists & Smart Playlists](#playlists--smart-playlists)
+12. [Theming](#theming)
+13. [Waybar Integration](#waybar-integration)
+14. [Quickshell Integration](#Quickshell-Player-Module)
+15. [Keybinding Reference](#keybinding-reference)
 
 ---
 
@@ -50,50 +48,7 @@ When nothing's loaded yet, the timeline just sits empty and the Like button disa
 
 ## Resizing the Player Section
 
-The player section can be dragged taller if you want a bigger album art view. Grab the line just below the player controls (above the tab row) and drag it down — the album art scales up to fill the extra space, and everything else (track title, artist, controls) shifts right to make room, keeping its size and layout the same. Drag back up to shrink it again; it won't go any smaller than the default layout. Your chosen height is remembered the next time you open the app.
-
----
-
-## Visualizer
-
-A real-time audio spectrum analyzer lives in the slide-out drawer on the right side of the window, featuring 9 visually distinct canvas rendering modes, custom background styles, and tailored mode settings:
-
-### Visualizer Modes
-- **Mode 0: Mirrored Spectrograph Bars**: Classical dual-mirrored frequency bars with realistic gravity-bouncing peak limiters that dynamically match zenith bar height colors and downsample from 10 to 144 bars.
-- **Mode 1: Radial Pulse**: Clean energy shockwave ring bursts launching into infinity with radial bass spark explosions (center core removed).
-- **Mode 2: Liquid Ribbon**: 3 overlapping fluid wave ribbons with customizable trail layering.
-- **Mode 3: Particle Constellation**: 3x Lissajous winding loops with 120px node connection reach and star node trails.
-- **Mode 4: Hyperdrive Depth Tunnel**: Perspective depth rings with unconstrained forward warp velocity expansion extending beyond screen bounds.
-- **Mode 5: Rolling Plains**: Dense 36-column rolling audio wave fields set against a twilight sky backdrop with distant stars and mountain silhouettes.
-- **Mode 6: Kaleidoscope Mirror**: Sacred geometry mirror symmetry with customizable 4 to 16 symmetry axes.
-- **Mode 7: Cosmic Aurora**: Twisting vertical plasma light curtains with 3 selectable color themes (*Emerald Glow*, *Solar Flare*, *Polar Pink & Ice Blue*).
-- **Mode 8: Retro Synthwave Horizon**: 40-step progressive vertical sky gradient (Black $\to$ Purple $\to$ Sunset Orange), static valley notch mountains, true progressive sun blind cuts, and matched neon magenta perspective grid.
-
-### Mode Selection & Visualizer Settings
-- **Random Mode Dice Selector Button (`\ue270`)**: Click the dice button on the far left of the bottom indicator panel to instantly pick a random visualizer mode distinct from the active one.
-- **Dot Selector**: Switch between visualizer modes using the 9 indicator dots at the bottom of the visualizer window. The selected mode adopts your active theme's accent color.
-- **Visualizer Settings Tab**: Open App Settings (`Ctrl+,` or Settings icon) and select the **Visualizer** tab to customize:
-  - **Reaction Intensity / Sensitivity (`0.2x` to `2.5x`)**: Adjust how subtly or dynamically the visualizer responds to audio volume and frequencies.
-  - **Spectrum Color Shift (`0.0` to `2.0`)**: Adjust how dynamically historical ghost frames shift colors through your theme's palette over time.
-  - **Visualizer Background Mode**: Pick between **Theme Default (Transparent)**, **Custom RGB Color** (with live hex input `#RRGGBB` and interactive R/G/B sliders), or **Muted Reactive Pulse** (subtle audio-reactive ambient background).
-  - **Customize Mode Parameters**: Select any of the 9 modes from the dropdown to fine-tune mode-specific parameters (Bar count, Warp speed, Aurora themes, Symmetry axes, Ghost trails, Grid decay).
-
-Click the waveform tab on the right edge of the window to open it, click it again (or hit `Escape`) to close it. Drag the divider between the drawer and the library to resize it.
-
----
-
-## Live Lyrics
-
-<p align="center">
-  <img src="assets/Live Lyrics.png" alt="Live Lyrics View" width="400">
-</p>
-
-The same drawer also shows lyrics, synced or plain:
-
-- **Synced (LRC) lyrics** scroll and highlight automatically as the track plays — the current line is bold and in your accent color, the lines just before and after are a soft blend color, and everything else dims into the background.
-- **Plain lyrics** (no timestamps) just show up as scrollable text.
-- **Click any synced line** to jump playback straight to that moment.
-- Scroll around freely to read ahead — the view snaps back to center on the active line the next time the song reaches a new timestamp.
+The player section can be dragged taller if you want a bigger album art view. Grab the line just below the player controls (above the library) and drag it down — the album art scales up to fill the extra space, and everything else (track title, artist, controls) shifts right to make room, keeping its size and layout the same. Drag back up to shrink it again; it won't go any smaller than the default layout. Your chosen height is remembered the next time you open the app.
 
 ---
 
@@ -195,7 +150,7 @@ Typing in Artist, Album, or Genre brings up autocomplete suggestions pulled from
 
 ## Lyrics Tab in the Tag Editor
 
-The tag editor has its own Lyrics tab for viewing and adjusting timing, separate from the read-only display in the main lyrics drawer.
+The tag editor has its own Lyrics tab for viewing and adjusting timing.
 
 - Paste or type raw lyrics text directly, LRC timestamps and all.
 - If the sync feels off, use the offset controls (`+0.5s`, `+1.0s`, `-0.5s`, `-1.0s`) to build up a shift, then hit **Apply** to shift every timestamp in the text at once. **Reset** clears the pending shift without touching your lyrics.

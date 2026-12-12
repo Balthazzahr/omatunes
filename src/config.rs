@@ -103,17 +103,6 @@ pub struct Config {
     pub auto_scan: AutoScanConfig,
     pub show_achievements_in_ui: bool,
     pub show_toasts: bool,
-    pub visualizer_mode: usize,
-    pub visualizer_sensitivity: f32,
-    pub ghost_trail_length: usize,
-    pub ghost_decay: f32,
-    pub color_shift_speed: f32,
-    pub spectrograph_bar_count: usize,
-    pub visualizer_bg_mode: usize, // 0 = Theme, 1 = Custom RGB, 2 = Muted Reactive
-    pub visualizer_bg_color: String,
-    pub aurora_preset: usize, // 0 = Emerald Glow, 1 = Solar Flare, 2 = Polar Pink & Blue
-    pub depth_warp_speed: f32,
-    pub kaleidoscope_axes: usize,
     pub font_family: String,
     /// Ordered font fallback chain. Empty means "auto-discover".
     pub font_fallback: Vec<String>,
@@ -137,17 +126,6 @@ impl Default for Config {
             auto_scan: AutoScanConfig::default(),
             show_achievements_in_ui: true,
             show_toasts: true,
-            visualizer_mode: 0,
-            visualizer_sensitivity: 1.0,
-            ghost_trail_length: 8,
-            ghost_decay: 0.45,
-            color_shift_speed: 1.0,
-            spectrograph_bar_count: 64,
-            visualizer_bg_mode: 0,
-            visualizer_bg_color: "#0f0f1a".into(),
-            aurora_preset: 0,
-            depth_warp_speed: 1.0,
-            kaleidoscope_axes: 8,
         }
     }
 }
@@ -321,9 +299,6 @@ font_family = "JetBrainsMono Nerd Font Mono"
         let cfg: Config = toml::from_str(legacy).expect("legacy config must deserialize");
         assert_eq!(cfg.font_family, "JetBrainsMono Nerd Font Mono");
         assert!(cfg.font_fallback.is_empty());
-        assert_eq!(cfg.ghost_trail_length, 8);
-        assert_eq!(cfg.spectrograph_bar_count, 64);
-        assert_eq!(cfg.visualizer_sensitivity, 1.0);
         assert_eq!(cfg.auto_scan.mode, "manual");
         assert_eq!(cfg.auto_scan.interval_minutes, 15);
     }

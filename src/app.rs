@@ -11,7 +11,6 @@ use serde::{Serialize, Deserialize};
 
 use crate::audio::{AudioCommand, AudioEvent, AudioPlayer, MprisCommand, MprisUpdate, PlaybackState};
 use crate::audio::mpris;
-use crate::audio::spectrum::SpectrumAnalyzer;
 use crate::library::models::Track;
 use crate::library::{load_cover, scan_folder};
 use crate::ui::{theme, views};
@@ -30,11 +29,6 @@ pub const MAX_VOLUME_SLIDER_WIDTH: f32 = 300.0;
 // fixed elements in player: cover (216) + spacing (16) + playback controls (460) + volume icon & spacing & padding (64) = 756.0
 pub const PLAYER_FIXED_WIDTH: f32 = 756.0;
 
-// Minimum space allocated to left side player controls when right panel is open:
-// PLAYER_FIXED_WIDTH + MIN_VOLUME_SLIDER_WIDTH = 916.0.
-// Plus separator (1.0) + tab_strip (56.0) + drag_handle (6.0) = 63.0. Total: 979.0
-pub const MIN_NON_DRAWER_WIDTH: f32 = 979.0;
-
 #[derive(Debug, Clone)]
 pub enum ContextMenuTarget {
     Artist(String),
@@ -52,13 +46,6 @@ pub enum ViewMode {
     Albums,
     Genres,
     NowPlaying,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-pub enum RightPanelTab {
-    Visualizer,
-    Statistics,
-    Lyrics,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -153,14 +140,7 @@ pub enum Message {
     PlaylistDragMove(f32),
     PlaylistDragEnd,
 
-    RightPanelDragStart,
-    RightPanelDragMove(f32),
-    RightPanelDragEnd,
-
-    SeekToLyric(Duration),
-
     PollAudio,
-    PollSpectrum,
     CheckTheme,
 
     // Omatunes feature additions
@@ -265,7 +245,6 @@ pub enum Message {
 
     HoverSidebarResizer(bool),
     HoverPlaylistResizer(bool),
-    HoverRightPanelResizer(bool),
     RestoreHiddenItems,
     CreatePlaylistFromContext(String, bool),
     ModifiersChanged(iced::keyboard::Modifiers),
@@ -283,9 +262,6 @@ pub enum Message {
     ContextColumnDragOver(crate::db::TableColumn),
     ContextColumnDragEnd,
     SelectPlaylistTab(PlaylistTab),
-    ToggleRightPanelTab(RightPanelTab),
-    SelectVisualizerMode(usize),
-    SelectRandomVisualizerMode,
     ToggleSongSearch,
     ToggleSidebarSearch,
     HoverSidebarSearch(bool),
@@ -336,17 +312,6 @@ pub enum Message {
     SettingsPlaybackDefaultChanged(String, String, bool),
     SettingsAutoScanModeChanged(String),
     SettingsAutoScanIntervalChanged(String),
-    SettingsVisualizerSensitivityChanged(f32),
-    SettingsGhostTrailLengthChanged(usize),
-    SettingsGhostDecayChanged(f32),
-    SettingsColorShiftSpeedChanged(f32),
-    SettingsSpectrographBarCountChanged(usize),
-    SettingsVisualizerSettingsModeSelected(usize),
-    SettingsVisualizerBgModeChanged(usize),
-    SettingsVisualizerBgColorChanged(String),
-    SettingsAuroraPresetChanged(usize),
-    SettingsDepthWarpSpeedChanged(f32),
-    SettingsKaleidoscopeAxesChanged(usize),
     PickMusicFolder,
     MusicFolderPicked(Option<std::path::PathBuf>),
     PickCoverImage,
@@ -394,7 +359,6 @@ pub enum SettingsTab {
     Display,
     Fonts,
     Theme,
-    Visualizer,
     Shortcuts,
 }
 
@@ -423,17 +387,6 @@ pub struct SettingsState {
     pub color_picker_b: f32,
     pub show_achievements_in_ui: bool,
     pub show_toasts: bool,
-    pub visualizer_sensitivity: f32,
-    pub ghost_trail_length: usize,
-    pub ghost_decay: f32,
-    pub color_shift_speed: f32,
-    pub spectrograph_bar_count: usize,
-    pub selected_visualizer_settings_mode: usize,
-    pub visualizer_bg_mode: usize,
-    pub visualizer_bg_color: String,
-    pub aurora_preset: usize,
-    pub depth_warp_speed: f32,
-    pub kaleidoscope_axes: usize,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -587,11 +540,6 @@ pub struct AppState {
     pub player_height: f32,
     pub dragging_player_split: bool,
     pub is_hovering_player_resizer: bool,
-
-    pub right_panel_width: f32,
-    pub right_panel_width_initialized: bool,
-    pub dragging_right_panel: bool,
-    pub is_hovering_right_panel_resizer: bool,
     pub window_width: f32,
 
     pub iced_theme: iced::Theme,
@@ -654,28 +602,10 @@ pub struct AppState {
     pub hidden_artists_albums: Vec<(String, bool)>,       // (Name, IsArtistOrAlbum)
 
     pub playlist_tab: PlaylistTab,
-    pub right_panel_tab: Option<RightPanelTab>,
-    pub visualizer_mode: usize,
-    pub visualizer_sensitivity: f32,
-    pub ghost_trail_length: usize,
-    pub ghost_decay: f32,
-    pub color_shift_speed: f32,
-    pub spectrograph_bar_count: usize,
-    pub visualizer_bg_mode: usize,
-    pub visualizer_bg_color: String,
-    pub aurora_preset: usize,
-    pub depth_warp_speed: f32,
-    pub kaleidoscope_axes: usize,
-    pub spectrum_history: std::collections::VecDeque<[f32; crate::audio::spectrum::NUM_BANDS]>,
-    pub right_panel_tab_user_scrolled: bool,
     pub show_song_search: bool,
     pub show_sidebar_search: bool,
     pub is_hovering_sidebar_search: bool,
     pub cursor_position: iced::Point,
-    pub lyrics_scroll_id: scrollable::Id,
-    pub last_active_lyric_idx: Option<usize>,
-    pub spectrum_bands: [f32; crate::audio::spectrum::NUM_BANDS],
-    spectrum_analyzer: SpectrumAnalyzer,
     audio: AudioPlayer,
     mpris_cmd_rx: tokio::sync::mpsc::UnboundedReceiver<MprisCommand>,
     mpris_update_tx: tokio::sync::mpsc::UnboundedSender<MprisUpdate>,
@@ -925,7 +855,6 @@ impl AppState {
 
     fn new() -> (Self, Task<Message>) {
         let audio = AudioPlayer::spawn();
-        let spectrum_analyzer = SpectrumAnalyzer::new(audio.sample_buffer.clone());
 
         let cfg = crate::config::get();
         let folders = music_subfolders(&cfg.music_path());
@@ -938,11 +867,9 @@ impl AppState {
         let loaded_theme_name = crate::ui::theme::read_current_theme_name();
         let iced_theme = build_iced_theme();
 
-        let (db_sidebar_width, db_playlist_height, db_right_panel_width, db_right_panel_tab, db_player_height) = crate::db::get(|db| (
+        let (db_sidebar_width, db_playlist_height, db_player_height) = crate::db::get(|db| (
             db.sidebar_width,
             db.playlist_height,
-            db.right_panel_width,
-            db.right_panel_tab,
             db.player_height,
         ));
         
@@ -1003,10 +930,6 @@ impl AppState {
             player_height: db_player_height.unwrap_or(330.0).clamp(330.0, 458.0),
             dragging_player_split: false,
             is_hovering_player_resizer: false,
-            right_panel_width: db_right_panel_width.unwrap_or(960.0f32 * 0.33).clamp(450.0, 960.0),
-            right_panel_width_initialized: db_right_panel_width.is_some(),
-            dragging_right_panel: false,
-            is_hovering_right_panel_resizer: false,
             window_width: 960.0,
             iced_theme,
             loaded_theme_name,
@@ -1067,28 +990,10 @@ impl AppState {
             last_clicked_track: None,
             hidden_artists_albums: crate::db::get(|db| db.hidden_artists_albums.clone()),
             playlist_tab: PlaylistTab::Playlists,
-            right_panel_tab: db_right_panel_tab.and_then(|t| if t == RightPanelTab::Statistics { None } else { Some(t) }),
-            visualizer_mode: cfg.visualizer_mode,
-            visualizer_sensitivity: cfg.visualizer_sensitivity,
-            ghost_trail_length: cfg.ghost_trail_length,
-            ghost_decay: cfg.ghost_decay,
-            color_shift_speed: cfg.color_shift_speed,
-            spectrograph_bar_count: cfg.spectrograph_bar_count,
-            visualizer_bg_mode: cfg.visualizer_bg_mode,
-            visualizer_bg_color: cfg.visualizer_bg_color.clone(),
-            aurora_preset: cfg.aurora_preset,
-            depth_warp_speed: cfg.depth_warp_speed,
-            kaleidoscope_axes: cfg.kaleidoscope_axes,
-            spectrum_history: std::collections::VecDeque::with_capacity(16),
-            right_panel_tab_user_scrolled: false,
             show_song_search: false,
             show_sidebar_search: false,
             is_hovering_sidebar_search: false,
             cursor_position: iced::Point::ORIGIN,
-            lyrics_scroll_id: scrollable::Id::unique(),
-            last_active_lyric_idx: None,
-            spectrum_bands: [0.0; crate::audio::spectrum::NUM_BANDS],
-            spectrum_analyzer,
             audio,
             mpris_cmd_rx,
             mpris_update_tx,
@@ -2037,20 +1942,6 @@ pub fn sort_tracks(tracks: &mut [Track], group_by: crate::db::GroupBy, sort_colu
                 Task::none()
             }
 
-            Message::SeekToLyric(dur) => {
-                if let Some(ref ct) = self.current_track {
-                    let p = ct.path.clone();
-                    crate::library::pending::flush_one(&p);
-                }
-                self.audio.send(AudioCommand::Seek(dur));
-                self.position = dur;
-                self.last_accumulated_position = dur;
-                self.last_mpris_pos_sent = Some(dur);
-                self.send_mpris(MprisUpdate::Position(dur));
-                self.right_panel_tab_user_scrolled = false;
-                Task::none()
-            }
-
             Message::SeekRelative(delta_secs) => {
                 let new_pos = if delta_secs < 0 {
                     self.position.saturating_sub(Duration::from_secs(delta_secs.unsigned_abs()))
@@ -2145,24 +2036,6 @@ pub fn sort_tracks(tracks: &mut [Track], group_by: crate::db::GroupBy, sort_colu
 
 
 
-            Message::RightPanelDragStart => {
-                self.dragging_right_panel = true;
-                Task::none()
-            }
-
-            Message::RightPanelDragMove(x) => {
-                let max_drawer_width = (self.window_width - MIN_NON_DRAWER_WIDTH).max(450.0);
-                let new_width = (self.window_width - x).clamp(450.0, max_drawer_width);
-                self.right_panel_width = new_width;
-                Task::none()
-            }
-
-            Message::RightPanelDragEnd => {
-                self.dragging_right_panel = false;
-                crate::db::write(|db| db.right_panel_width = Some(self.right_panel_width));
-                Task::none()
-            }
-
             Message::PlayerDragStart => {
                 self.dragging_player_split = true;
                 Task::none()
@@ -2185,7 +2058,7 @@ pub fn sort_tracks(tracks: &mut [Track], group_by: crate::db::GroupBy, sort_colu
             }
 
             Message::PollAudio => {
-                if matches!(self.playback_state, PlaybackState::Playing) && self.right_panel_tab != Some(RightPanelTab::Visualizer) {
+                if matches!(self.playback_state, PlaybackState::Playing) {
                     self.animation_tick = self.animation_tick.wrapping_add(2);
                 }
 
@@ -2528,78 +2401,11 @@ pub fn sort_tracks(tracks: &mut [Track], group_by: crate::db::GroupBy, sort_colu
                     }
                 }
 
-                // Auto-scroll lyrics if the active lyric line has changed
-                if self.right_panel_tab == Some(RightPanelTab::Lyrics) {
-                    if let Some(track) = self.current_track.as_ref() {
-                        if !track.lyrics.trim().is_empty() {
-                            let lrc_lines = crate::ui::views::player::parse_lrc(&track.lyrics);
-                            if !lrc_lines.is_empty() {
-                                let adjusted_pos = self.position.saturating_sub(
-                                    crate::ui::views::player::LYRICS_OFFSET
-                                );
-                                let active_idx = lrc_lines.iter().position(|l| l.time > adjusted_pos)
-                                    .map(|idx| if idx > 0 { idx - 1 } else { 0 })
-                                    .unwrap_or_else(|| lrc_lines.len() - 1);
-
-                                if self.last_active_lyric_idx != Some(active_idx) {
-                                    self.last_active_lyric_idx = Some(active_idx);
-                                    // Compute relative scroll position to center active line
-                                    let total = lrc_lines.len();
-                                    let fraction = if total <= 1 {
-                                        0.0
-                                    } else {
-                                        (active_idx as f32 + 0.5) / total as f32
-                                    };
-                                    tasks.push(
-                                        scrollable::snap_to(
-                                            self.lyrics_scroll_id.clone(),
-                                            scrollable::RelativeOffset { x: 0.0, y: fraction },
-                                        )
-                                    );
-                                }
-                            }
-                        }
-                    }
-                }
-
-                // Update spectrum when visualizer panel is open and playing
-                if self.right_panel_tab == Some(RightPanelTab::Visualizer)
-                    && matches!(self.playback_state, PlaybackState::Playing)
-                {
-                    self.spectrum_bands = self.spectrum_analyzer.compute();
-                    self.spectrum_history.push_back(self.spectrum_bands);
-                    let max_len = self.ghost_trail_length.clamp(2, 16);
-                    while self.spectrum_history.len() > max_len {
-                        self.spectrum_history.pop_front();
-                    }
-                }
-
                 if tasks.is_empty() {
-
                     Task::none()
                 } else {
                     Task::batch(tasks)
                 }
-            }
-
-            Message::PollSpectrum => {
-                if matches!(self.playback_state, PlaybackState::Playing) {
-                    self.animation_tick = self.animation_tick.wrapping_add(1);
-                }
-                if self.right_panel_tab == Some(RightPanelTab::Visualizer) {
-                    if matches!(self.playback_state, PlaybackState::Playing) {
-                        self.spectrum_bands = self.spectrum_analyzer.compute();
-                        self.spectrum_history.push_back(self.spectrum_bands);
-                        let max_len = self.ghost_trail_length.clamp(2, 16);
-                        while self.spectrum_history.len() > max_len {
-                            self.spectrum_history.pop_front();
-                        }
-                    } else {
-                        self.spectrum_bands = [0.0; crate::audio::spectrum::NUM_BANDS];
-                        self.spectrum_history.clear();
-                    }
-                }
-                Task::none()
             }
 
             Message::CheckTheme => {
@@ -4058,13 +3864,6 @@ pub fn sort_tracks(tracks: &mut [Track], group_by: crate::db::GroupBy, sort_colu
                     self.playlist_height = ((h - 212.0) * 0.27).max(MIN_PLAYLIST_HEIGHT);
                     self.playlist_height_initialized = true;
                 }
-                let max_drawer_width = (w - MIN_NON_DRAWER_WIDTH).max(450.0);
-                if !self.right_panel_width_initialized {
-                    self.right_panel_width = (w * 0.33).clamp(450.0, max_drawer_width);
-                    self.right_panel_width_initialized = true;
-                } else {
-                    self.right_panel_width = self.right_panel_width.clamp(450.0, max_drawer_width);
-                }
                 Task::none()
             }
 
@@ -4075,11 +3874,6 @@ pub fn sort_tracks(tracks: &mut [Track], group_by: crate::db::GroupBy, sort_colu
 
             Message::HoverSidebarList(val) => {
                 self.is_hovering_sidebar_list = val;
-                Task::none()
-            }
-
-            Message::HoverRightPanelResizer(val) => {
-                self.is_hovering_right_panel_resizer = val;
                 Task::none()
             }
 
@@ -4443,17 +4237,6 @@ pub fn sort_tracks(tracks: &mut [Track], group_by: crate::db::GroupBy, sort_colu
                     color_picker_b: 0.0,
                     show_achievements_in_ui: cfg.show_achievements_in_ui,
                     show_toasts: cfg.show_toasts,
-                    visualizer_sensitivity: cfg.visualizer_sensitivity,
-                    ghost_trail_length: cfg.ghost_trail_length,
-                    ghost_decay: cfg.ghost_decay,
-                    color_shift_speed: cfg.color_shift_speed,
-                    spectrograph_bar_count: cfg.spectrograph_bar_count,
-                    selected_visualizer_settings_mode: cfg.visualizer_mode,
-                    visualizer_bg_mode: cfg.visualizer_bg_mode,
-                    visualizer_bg_color: cfg.visualizer_bg_color.clone(),
-                    aurora_preset: cfg.aurora_preset,
-                    depth_warp_speed: cfg.depth_warp_speed,
-                    kaleidoscope_axes: cfg.kaleidoscope_axes,
                 });
                 self.show_shortcuts = false;
                 Task::none()
@@ -5023,38 +4806,6 @@ pub fn sort_tracks(tracks: &mut [Track], group_by: crate::db::GroupBy, sort_colu
                 Task::none()
             }
 
-            Message::ToggleRightPanelTab(tab) => {
-                if self.right_panel_tab == Some(tab) {
-                    self.right_panel_tab = None;
-                } else {
-                    self.right_panel_tab = Some(tab);
-                }
-                crate::db::write(|db| db.right_panel_tab = self.right_panel_tab);
-                Task::none()
-            }
-
-            Message::SelectVisualizerMode(mode) => {
-                self.visualizer_mode = mode % 9;
-                let mut cfg = crate::config::get();
-                cfg.visualizer_mode = self.visualizer_mode;
-                crate::config::save(cfg);
-                Task::none()
-            }
-
-            Message::SelectRandomVisualizerMode => {
-                use rand::Rng;
-                let mut rng = rand::thread_rng();
-                let next_mode = loop {
-                    let r = rng.gen_range(0..9);
-                    if r != self.visualizer_mode { break r; }
-                };
-                self.visualizer_mode = next_mode;
-                let mut cfg = crate::config::get();
-                cfg.visualizer_mode = self.visualizer_mode;
-                crate::config::save(cfg);
-                Task::none()
-            }
-
             Message::ToggleSongSearch => {
                 self.show_song_search = !self.show_song_search;
                 if !self.show_song_search {
@@ -5331,17 +5082,6 @@ pub fn sort_tracks(tracks: &mut [Track], group_by: crate::db::GroupBy, sort_colu
                     color_picker_b: 0.0,
                     show_achievements_in_ui: cfg.show_achievements_in_ui,
                     show_toasts: cfg.show_toasts,
-                    visualizer_sensitivity: cfg.visualizer_sensitivity,
-                    ghost_trail_length: cfg.ghost_trail_length,
-                    ghost_decay: cfg.ghost_decay,
-                    color_shift_speed: cfg.color_shift_speed,
-                    spectrograph_bar_count: cfg.spectrograph_bar_count,
-                    selected_visualizer_settings_mode: cfg.visualizer_mode,
-                    visualizer_bg_mode: cfg.visualizer_bg_mode,
-                    visualizer_bg_color: cfg.visualizer_bg_color.clone(),
-                    aurora_preset: cfg.aurora_preset,
-                    depth_warp_speed: cfg.depth_warp_speed,
-                    kaleidoscope_axes: cfg.kaleidoscope_axes,
                 });
                 Task::none()
             }
@@ -5499,27 +5239,6 @@ pub fn sort_tracks(tracks: &mut [Track], group_by: crate::db::GroupBy, sort_colu
                     cfg.auto_scan = state.auto_scan.clone();
                     cfg.show_achievements_in_ui = state.show_achievements_in_ui;
                     cfg.show_toasts = state.show_toasts;
-                    cfg.visualizer_sensitivity = state.visualizer_sensitivity;
-                    cfg.ghost_trail_length = state.ghost_trail_length;
-                    cfg.ghost_decay = state.ghost_decay;
-                    cfg.color_shift_speed = state.color_shift_speed;
-                    cfg.spectrograph_bar_count = state.spectrograph_bar_count;
-                    cfg.visualizer_bg_mode = state.visualizer_bg_mode;
-                    cfg.visualizer_bg_color = state.visualizer_bg_color.clone();
-                    cfg.aurora_preset = state.aurora_preset;
-                    cfg.depth_warp_speed = state.depth_warp_speed;
-                    cfg.kaleidoscope_axes = state.kaleidoscope_axes;
-                    
-                    self.visualizer_sensitivity = state.visualizer_sensitivity;
-                    self.ghost_trail_length = state.ghost_trail_length;
-                    self.ghost_decay = state.ghost_decay;
-                    self.color_shift_speed = state.color_shift_speed;
-                    self.spectrograph_bar_count = state.spectrograph_bar_count;
-                    self.visualizer_bg_mode = state.visualizer_bg_mode;
-                    self.visualizer_bg_color = state.visualizer_bg_color.clone();
-                    self.aurora_preset = state.aurora_preset;
-                    self.depth_warp_speed = state.depth_warp_speed;
-                    self.kaleidoscope_axes = state.kaleidoscope_axes;
                     
                     cfg.theme_source = state.theme_source.clone();
                     cfg.theme_preset = state.theme_preset.clone();
@@ -5606,12 +5325,6 @@ pub fn sort_tracks(tracks: &mut [Track], group_by: crate::db::GroupBy, sort_colu
 
             Message::SettingsCustomColorChanged(token, val) => {
                 if let Some(ref mut state) = self.show_settings {
-                    // visualizer_bg is not part of the custom theme palette: store it
-                    // directly and skip the theme validation / live preview below.
-                    if token == "visualizer_bg" {
-                        state.visualizer_bg_color = val;
-                        return Task::none();
-                    }
                     match token.as_str() {
                         "base" => state.custom_theme.base = val.clone(),
                         "text" => state.custom_theme.text = val.clone(),
@@ -5684,7 +5397,6 @@ pub fn sort_tracks(tracks: &mut [Track], group_by: crate::db::GroupBy, sort_colu
                             "red" => &state.custom_theme.red,
                             "yellow" => &state.custom_theme.yellow,
                             "blue" => &state.custom_theme.blue,
-                            "visualizer_bg" => &state.visualizer_bg_color,
                             _ => "#000000",
                         };
                         let clean = hex.trim_start_matches('#');
@@ -5763,83 +5475,6 @@ pub fn sort_tracks(tracks: &mut [Track], group_by: crate::db::GroupBy, sort_colu
             Message::SettingsInitialVolumeChanged(val) => {
                 if let Some(ref mut state) = self.show_settings {
                     state.initial_volume = val.clamp(0.0, 1.0);
-                }
-                Task::none()
-            }
-
-            Message::SettingsVisualizerSensitivityChanged(val) => {
-                if let Some(ref mut state) = self.show_settings {
-                    state.visualizer_sensitivity = val;
-                }
-                Task::none()
-            }
-
-            Message::SettingsGhostTrailLengthChanged(val) => {
-                if let Some(ref mut state) = self.show_settings {
-                    state.ghost_trail_length = val;
-                }
-                Task::none()
-            }
-
-            Message::SettingsGhostDecayChanged(val) => {
-                if let Some(ref mut state) = self.show_settings {
-                    state.ghost_decay = val;
-                }
-                Task::none()
-            }
-
-            Message::SettingsColorShiftSpeedChanged(val) => {
-                if let Some(ref mut state) = self.show_settings {
-                    state.color_shift_speed = val;
-                }
-                Task::none()
-            }
-
-            Message::SettingsSpectrographBarCountChanged(val) => {
-                if let Some(ref mut state) = self.show_settings {
-                    state.spectrograph_bar_count = val;
-                }
-                Task::none()
-            }
-
-            Message::SettingsVisualizerSettingsModeSelected(idx) => {
-                if let Some(ref mut state) = self.show_settings {
-                    state.selected_visualizer_settings_mode = idx;
-                }
-                Task::none()
-            }
-
-            Message::SettingsVisualizerBgModeChanged(val) => {
-                if let Some(ref mut state) = self.show_settings {
-                    state.visualizer_bg_mode = val;
-                }
-                Task::none()
-            }
-
-            Message::SettingsVisualizerBgColorChanged(val) => {
-                if let Some(ref mut state) = self.show_settings {
-                    state.visualizer_bg_color = val;
-                }
-                Task::none()
-            }
-
-            Message::SettingsAuroraPresetChanged(val) => {
-                if let Some(ref mut state) = self.show_settings {
-                    state.aurora_preset = val;
-                }
-                Task::none()
-            }
-
-            Message::SettingsDepthWarpSpeedChanged(val) => {
-                if let Some(ref mut state) = self.show_settings {
-                    state.depth_warp_speed = val;
-                }
-                Task::none()
-            }
-
-            Message::SettingsKaleidoscopeAxesChanged(val) => {
-                if let Some(ref mut state) = self.show_settings {
-                    state.kaleidoscope_axes = val;
                 }
                 Task::none()
             }
@@ -6279,33 +5914,9 @@ pub fn sort_tracks(tracks: &mut [Track], group_by: crate::db::GroupBy, sort_colu
     fn view(&self) -> Element<'_, Message> {
         let player_controls = views::player::view(self);
 
-        let tab_strip_visible = self.window_width >= (crate::app::MIN_NON_DRAWER_WIDTH + 450.0);
-
-        let main_left_content = container(player_controls)
+        let top_row = container(player_controls)
             .width(Length::Fill)
             .height(iced::Length::Fixed(self.player_height));
-
-        let left_top: Element<'_, Message> = if tab_strip_visible {
-            let tab_strip = views::player::tab_strip(self);
-            row![
-                main_left_content,
-                tab_strip
-            ]
-            .spacing(0)
-            .width(Length::Fill)
-            .height(iced::Length::Fixed(self.player_height))
-            .into()
-        } else {
-            main_left_content.into()
-        };
-
-        let mut top_row = row![left_top]
-            .width(Length::Fill)
-            .height(iced::Length::Fixed(self.player_height));
-
-        if let Some(pane) = views::player::right_panel(self) {
-            top_row = top_row.push(pane);
-        }
 
         let player_drag_handle = mouse_area(
             container(Space::new(Length::Fill, Length::Fixed(1.0)))
@@ -7488,10 +7099,6 @@ pub fn sort_tracks(tracks: &mut [Track], group_by: crate::db::GroupBy, sort_colu
             }),
         ];
 
-        if matches!(self.playback_state, PlaybackState::Playing) && self.right_panel_tab == Some(RightPanelTab::Visualizer) {
-            base_subs.push(iced::time::every(Duration::from_millis(33)).map(|_| Message::PollSpectrum));
-        }
-
         let mut subs = vec![Subscription::batch(base_subs)];
 
         if self.dragging_sidebar {
@@ -7518,21 +7125,6 @@ pub fn sort_tracks(tracks: &mut [Track], group_by: crate::db::GroupBy, sort_colu
                     }
                     iced::Event::Mouse(mouse::Event::ButtonReleased(mouse::Button::Left)) => {
                         Some(Message::PlaylistDragEnd)
-                    }
-                    _ => None,
-                }
-            }));
-        }
-
-        if self.dragging_right_panel {
-            subs.push(iced::event::listen_with(|event, _, _| {
-                use iced::mouse;
-                match event {
-                    iced::Event::Mouse(mouse::Event::CursorMoved { position }) => {
-                        Some(Message::RightPanelDragMove(position.x))
-                    }
-                    iced::Event::Mouse(mouse::Event::ButtonReleased(mouse::Button::Left)) => {
-                        Some(Message::RightPanelDragEnd)
                     }
                     _ => None,
                 }
@@ -7889,26 +7481,6 @@ fn load_sidebar_width() -> f32 {
 
 fn save_sidebar_width(width: f32) {
     let path = sidebar_width_path();
-    if let Some(dir) = path.parent() {
-        std::fs::create_dir_all(dir).ok();
-    }
-    std::fs::write(path, width.to_string()).ok();
-}
-
-fn right_panel_width_path() -> PathBuf {
-    let xdg = std::env::var("XDG_CONFIG_HOME")
-        .unwrap_or_else(|_| format!("{}/.config", std::env::var("HOME").unwrap_or_else(|_| "/tmp".into())));
-    PathBuf::from(xdg).join("omatunes").join("right_panel_width")
-}
-
-fn load_right_panel_width() -> Option<f32> {
-    std::fs::read_to_string(right_panel_width_path())
-        .ok()
-        .and_then(|s| s.trim().parse().ok())
-}
-
-fn save_right_panel_width(width: f32) {
-    let path = right_panel_width_path();
     if let Some(dir) = path.parent() {
         std::fs::create_dir_all(dir).ok();
     }

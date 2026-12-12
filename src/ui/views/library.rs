@@ -987,11 +987,8 @@ impl std::hash::Hash for TrackListDependency {
 pub fn get_available_track_list_width(state: &AppState) -> f32 {
     let sidebar_visible = state.selected_playlist.is_none();
     let sidebar_w = if sidebar_visible { state.sidebar_width.round() + 6.0 } else { 0.0 };
-    
-    let is_right_open = state.right_panel_tab.is_some() && state.window_width >= (crate::app::MIN_NON_DRAWER_WIDTH + 600.0);
-    let right_w = if is_right_open { 6.0 + state.right_panel_width } else { 0.0 };
-    
-    state.window_width - sidebar_w - right_w
+
+    state.window_width - sidebar_w
 }
 
 pub fn get_responsive_columns(state: &AppState) -> Vec<crate::db::TableColumn> {
