@@ -123,18 +123,18 @@ fn folder_sidebar(state: &AppState) -> Element<'_, Message> {
     };
 
     let filter_tabs = row![
-        tab_btn(ViewMode::Artists, crate::ui::icons::ICON_PERSON, "Artists", tab_width_1),
-        tab_btn(ViewMode::Albums, crate::ui::icons::ICON_CD, "Albums", tab_width_2),
-        tab_btn(ViewMode::Genres, crate::ui::icons::ICON_TAG, "Genres", tab_width_3),
+        tab_btn(ViewMode::Artists, crate::ui::icons::ICON_PERSON, crate::locale::t("Artists"), tab_width_1),
+        tab_btn(ViewMode::Albums, crate::ui::icons::ICON_CD, crate::locale::t("Albums"), tab_width_2),
+        tab_btn(ViewMode::Genres, crate::ui::icons::ICON_TAG, crate::locale::t("Genres"), tab_width_3),
     ]
     .spacing(6.0)
     .align_y(Alignment::Center)
     .width(Length::Fill);
 
     let sidebar_search_placeholder = match state.view_mode {
-        ViewMode::Artists | ViewMode::NowPlaying => "Search Artists...",
-        ViewMode::Albums => "Search Albums...",
-        ViewMode::Genres => "Search Genres...",
+        ViewMode::Artists | ViewMode::NowPlaying => crate::locale::t("Search Artists..."),
+        ViewMode::Albums => crate::locale::t("Search Albums..."),
+        ViewMode::Genres => crate::locale::t("Search Genres..."),
     };
 
     let sidebar_search_clear_btn: Element<'_, Message> = if !state.sidebar_search.is_empty() {
@@ -277,7 +277,7 @@ fn folder_sidebar(state: &AppState) -> Element<'_, Message> {
                             .size(13)
                             .color(label_color),
                         Space::with_width(6),
-                        text("All Artists")
+                        text(crate::locale::t("All Artists"))
                             .color(label_color)
                             .size(13)
                             .font(crate::ui::icons::ui_font_bold()),
@@ -377,7 +377,7 @@ fn folder_sidebar(state: &AppState) -> Element<'_, Message> {
                             .size(13)
                             .color(label_color),
                         Space::with_width(6),
-                        text("All Albums")
+                        text(crate::locale::t("All Albums"))
                             .color(label_color)
                             .size(13)
                             .font(crate::ui::icons::ui_font_bold()),
@@ -460,7 +460,7 @@ fn folder_sidebar(state: &AppState) -> Element<'_, Message> {
                             .size(13)
                             .color(label_color),
                         Space::with_width(6),
-                        text("All Genres")
+                        text(crate::locale::t("All Genres"))
                             .color(label_color)
                             .size(13)
                             .font(crate::ui::icons::ui_font_bold()),
@@ -503,7 +503,19 @@ fn folder_sidebar(state: &AppState) -> Element<'_, Message> {
 
         let is_custom = !is_auto;
 
-        let label_text = text(name.clone())
+        let display_name: String = if is_auto {
+            match name.as_str() {
+                "Liked Songs" => crate::locale::t("Liked Songs").to_string(),
+                "Recently Played" => crate::locale::t("Recently Played").to_string(),
+                "Most Played" => crate::locale::t("Most Played").to_string(),
+                "New Music" => crate::locale::t("New Music").to_string(),
+                _ => name.clone(),
+            }
+        } else {
+            name.clone()
+        };
+
+        let label_text = text(display_name)
             .color(if is_selected { theme::accent() } else if is_auto { theme::subtext() } else { theme::text() })
             .font(if is_auto {
                 crate::ui::icons::ui_font_for_bold(&name)
@@ -717,9 +729,9 @@ fn folder_sidebar(state: &AppState) -> Element<'_, Message> {
     };
 
     let playlist_tabs = row![
-        playlist_tab_btn(crate::app::PlaylistTab::Playlists, crate::ui::icons::ICON_LIST, playlist_tab_width_1, "User Playlists"),
-        playlist_tab_btn(crate::app::PlaylistTab::Autoplaylists, crate::ui::icons::ICON_BOLT, playlist_tab_width_2, "Auto Playlists"),
-        playlist_tab_btn(crate::app::PlaylistTab::Smart, crate::ui::icons::ICON_WAND, playlist_tab_width_3, "Smart Playlists"),
+        playlist_tab_btn(crate::app::PlaylistTab::Playlists, crate::ui::icons::ICON_LIST, playlist_tab_width_1, crate::locale::t("User Playlists")),
+        playlist_tab_btn(crate::app::PlaylistTab::Autoplaylists, crate::ui::icons::ICON_BOLT, playlist_tab_width_2, crate::locale::t("Auto Playlists")),
+        playlist_tab_btn(crate::app::PlaylistTab::Smart, crate::ui::icons::ICON_WAND, playlist_tab_width_3, crate::locale::t("Smart Playlists")),
     ]
     .spacing(6.0)
     .align_y(Alignment::Center);
@@ -770,7 +782,7 @@ fn folder_sidebar(state: &AppState) -> Element<'_, Message> {
                 row![
                     text("\u{f07b}\u{f067}").font(crate::ui::icons::NERD_FONT_MONO).size(11),
                     Space::with_width(6),
-                    text("Create Playlist").size(11).font(crate::ui::icons::ui_font_bold())
+                    text(crate::locale::t("Create Playlist")).size(11).font(crate::ui::icons::ui_font_bold())
                 ].align_y(Alignment::Center)
             ).center_x(Length::Fill)
         )
@@ -836,7 +848,7 @@ fn folder_sidebar(state: &AppState) -> Element<'_, Message> {
                 row![
                     text("\u{ebcf}").font(crate::ui::icons::NERD_FONT_MONO).size(11),
                     Space::with_width(6),
-                    text("Create Smart Playlist").size(11).font(crate::ui::icons::ui_font_bold())
+                    text(crate::locale::t("Create Smart Playlist")).size(11).font(crate::ui::icons::ui_font_bold())
                 ].align_y(Alignment::Center)
             ).center_x(Length::Fill)
         )
@@ -869,7 +881,7 @@ fn folder_sidebar(state: &AppState) -> Element<'_, Message> {
     let mut sidebar_items_col = column![sidebar_items_hover];
     if !state.hidden_artists_albums.is_empty() {
         let restore_btn = button(
-            text("Restore Hidden Items")
+            text(crate::locale::t("Restore Hidden Items"))
                 .size(11)
                 .color(theme::accent())
         )
@@ -940,7 +952,6 @@ struct TrackListDependency {
     group_by: crate::db::GroupBy,
     sort_column: Option<SortColumn>,
     sort_ascending: bool,
-    strings: &'static crate::locale::Strings,
     hovered_album_header: Option<String>,
     visible_start: usize,
     visible_end: usize,
@@ -969,6 +980,7 @@ impl std::hash::Hash for TrackListDependency {
         self.is_draggable.hash(state);
         Arc::as_ptr(&self.tracks).hash(state);
         Arc::as_ptr(&self.selected_tracks).hash(state);
+        crate::locale::current_language().hash(state);
     }
 }
 
@@ -1060,7 +1072,7 @@ fn track_list_view(state: &AppState) -> Element<'_, Message> {
     }
     
     for col in table_columns {
-        let label = col.label();
+        let label = crate::locale::t(col.label());
         let width = col_width(col);
         let sort_col = table_col_to_sort_col(col);
         
@@ -1122,7 +1134,6 @@ fn track_list_view(state: &AppState) -> Element<'_, Message> {
         group_by,
         sort_column: state.sort_column,
         sort_ascending: state.sort_ascending,
-        strings: state.strings,
         hovered_album_header: state.hovered_album_header.clone(),
         visible_start: state.track_list_start,
         visible_end: state.track_list_end,
@@ -1175,11 +1186,11 @@ fn track_list_view(state: &AppState) -> Element<'_, Message> {
 
                 let display_name = if group_name.trim().is_empty() {
                     match dep.group_by {
-                        crate::db::GroupBy::Album => "Unknown Album".to_string(),
-                        crate::db::GroupBy::Artist => "Unknown Artist".to_string(),
-                        crate::db::GroupBy::Genre => "Unknown Genre".to_string(),
-                        crate::db::GroupBy::Year => "Unknown Year".to_string(),
-                        _ => "Unknown".to_string(),
+                        crate::db::GroupBy::Album => crate::locale::t("Unknown Album").to_string(),
+                        crate::db::GroupBy::Artist => crate::locale::t("Unknown Artist").to_string(),
+                        crate::db::GroupBy::Genre => crate::locale::t("Unknown Genre").to_string(),
+                        crate::db::GroupBy::Year => crate::locale::t("Unknown Year").to_string(),
+                        _ => crate::locale::t("Unknown").to_string(),
                     }
                 } else {
                     group_name.clone()
@@ -1269,7 +1280,7 @@ fn track_list_view(state: &AppState) -> Element<'_, Message> {
                             Space::with_width(8),
                             play_btn,
                             Space::with_width(Length::Fill),
-                            text(dep.strings.track_count(n))
+                            text(crate::locale::track_count(n))
                                 .color(theme::overlay0())
                                 .size(11),
                         ]
@@ -1321,10 +1332,10 @@ fn track_list_view(state: &AppState) -> Element<'_, Message> {
     let filter_options: Element<'_, Message> = if !state.search_query.is_empty() {
         container(
             row![
-                checkbox("Title", state.filter_title).on_toggle(|_| Message::ToggleFilterTitle).size(14),
-                checkbox("Artist", state.filter_artist).on_toggle(|_| Message::ToggleFilterArtist).size(14),
-                checkbox("Album", state.filter_album).on_toggle(|_| Message::ToggleFilterAlbum).size(14),
-                checkbox("Genre", state.filter_genre).on_toggle(|_| Message::ToggleFilterGenre).size(14),
+                checkbox(crate::locale::t("Title"), state.filter_title).on_toggle(|_| Message::ToggleFilterTitle).size(14),
+                checkbox(crate::locale::t("Artist"), state.filter_artist).on_toggle(|_| Message::ToggleFilterArtist).size(14),
+                checkbox(crate::locale::t("Album"), state.filter_album).on_toggle(|_| Message::ToggleFilterAlbum).size(14),
+                checkbox(crate::locale::t("Genre"), state.filter_genre).on_toggle(|_| Message::ToggleFilterGenre).size(14),
             ]
             .spacing(12)
             .align_y(Alignment::Center)
@@ -1344,9 +1355,9 @@ fn track_list_view(state: &AppState) -> Element<'_, Message> {
     let content_area: Element<'_, Message> = if state.tracks.is_empty() {
         container(
             text(if state.selected_folder.is_some() || state.selected_playlist.is_some() || !state.search_query.is_empty() {
-                state.strings.no_tracks_found
+                crate::locale::t("No tracks found")
             } else {
-                state.strings.select_folder
+                crate::locale::t("Select a folder")
             })
             .color(theme::overlay0())
             .size(15),
@@ -1426,10 +1437,10 @@ fn track_list_view(state: &AppState) -> Element<'_, Message> {
 
     let option_tray: Element<'_, Message> = if hover_progress > 0.0 {
         let mut row = row![
-            make_option_btn(crate::db::GroupBy::Album, crate::ui::icons::ICON_CD, "Album"),
-            make_option_btn(crate::db::GroupBy::Artist, crate::ui::icons::ICON_PERSON, "Artist"),
-            make_option_btn(crate::db::GroupBy::Genre, crate::ui::icons::ICON_TAG, "Genre"),
-            make_option_btn(crate::db::GroupBy::Year, "\u{f073}", "Year"),
+            make_option_btn(crate::db::GroupBy::Album, crate::ui::icons::ICON_CD, crate::locale::t("Album")),
+            make_option_btn(crate::db::GroupBy::Artist, crate::ui::icons::ICON_PERSON, crate::locale::t("Artist")),
+            make_option_btn(crate::db::GroupBy::Genre, crate::ui::icons::ICON_TAG, crate::locale::t("Genre")),
+            make_option_btn(crate::db::GroupBy::Year, "\u{f073}", crate::locale::t("Year")),
         ]
         .spacing(8.0 * hover_progress)
         .align_y(Alignment::Center);
@@ -1454,7 +1465,7 @@ fn track_list_view(state: &AppState) -> Element<'_, Message> {
 
     let (base_icon, base_color_normal, base_tooltip, base_action) = if has_active_grouping {
         if state.group_by_state.is_cluster_hovered {
-            ("\u{f00d}", theme::red(), "Remove grouping", Message::GroupByCleared)
+            ("\u{f00d}", theme::red(), crate::locale::t("Remove grouping"), Message::GroupByCleared)
         } else {
             let icon = match state.group_by {
                 crate::db::GroupBy::Album => crate::ui::icons::ICON_CD,
@@ -1464,16 +1475,16 @@ fn track_list_view(state: &AppState) -> Element<'_, Message> {
                 crate::db::GroupBy::None => unreachable!(),
             };
             let label = match state.group_by {
-                crate::db::GroupBy::Album => "Album",
-                crate::db::GroupBy::Artist => "Artist",
-                crate::db::GroupBy::Genre => "Genre",
-                crate::db::GroupBy::Year => "Year",
+                crate::db::GroupBy::Album => crate::locale::t("Album"),
+                crate::db::GroupBy::Artist => crate::locale::t("Artist"),
+                crate::db::GroupBy::Genre => crate::locale::t("Genre"),
+                crate::db::GroupBy::Year => crate::locale::t("Year"),
                 crate::db::GroupBy::None => unreachable!(),
             };
             (icon, theme::accent(), label, Message::GroupByCleared)
         }
     } else {
-        ("\u{eea8}", theme::subtext(), "Group by...", Message::GroupByHoverEnter)
+        ("\u{eea8}", theme::subtext(), crate::locale::t("Group by..."), Message::GroupByHoverEnter)
     };
 
     let base_btn = button(
@@ -1599,7 +1610,7 @@ fn track_list_view(state: &AppState) -> Element<'_, Message> {
             }
         });
 
-    let np_tooltip_widget = tooltip(np_btn, "Now Playing Queue", iced::widget::tooltip::Position::Top)
+    let np_tooltip_widget = tooltip(np_btn, crate::locale::t("Now Playing Queue"), iced::widget::tooltip::Position::Top)
         .gap(4.0)
         .style(|_theme: &iced::Theme| iced::widget::container::Style {
             background: Some(iced::Background::Color(theme::surface0())),
@@ -1653,7 +1664,7 @@ fn track_list_view(state: &AppState) -> Element<'_, Message> {
         .into();
 
         let search_input = row![
-            text_input("Search Songs...", &state.search_query)
+            text_input(crate::locale::t("Search Songs..."), &state.search_query)
                 .id(iced::widget::text_input::Id::new("song_search_input"))
                 .on_input(Message::SearchChanged)
                 .padding(5)
@@ -1717,7 +1728,7 @@ fn track_list_view(state: &AppState) -> Element<'_, Message> {
             }
         });
 
-        let search_tooltip_widget = tooltip(search_btn, "Search Songs", iced::widget::tooltip::Position::Top)
+        let search_tooltip_widget = tooltip(search_btn, crate::locale::t("Search Songs"), iced::widget::tooltip::Position::Top)
             .gap(4.0)
             .style(|_theme: &iced::Theme| iced::widget::container::Style {
                 background: Some(iced::Background::Color(theme::surface0())),
@@ -1780,7 +1791,7 @@ fn track_list_view(state: &AppState) -> Element<'_, Message> {
         }
     });
 
-    let settings_tooltip_widget = tooltip(settings_btn, "Settings", iced::widget::tooltip::Position::Top)
+    let settings_tooltip_widget = tooltip(settings_btn, crate::locale::t("Settings"), iced::widget::tooltip::Position::Top)
         .gap(4.0)
         .style(|_theme: &iced::Theme| iced::widget::container::Style {
             background: Some(iced::Background::Color(theme::surface0())),
@@ -1841,7 +1852,7 @@ fn track_list_view(state: &AppState) -> Element<'_, Message> {
         }
     });
 
-    let stats_tooltip_widget = tooltip(stats_btn, "Achievements & Listening Stats", iced::widget::tooltip::Position::Top)
+    let stats_tooltip_widget = tooltip(stats_btn, crate::locale::t("Achievements & Listening Stats"), iced::widget::tooltip::Position::Top)
         .gap(4.0)
         .style(|_theme: &iced::Theme| iced::widget::container::Style {
             background: Some(iced::Background::Color(theme::surface0())),

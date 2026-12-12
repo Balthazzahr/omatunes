@@ -110,7 +110,7 @@ impl RuleField {
 
 impl std::fmt::Display for RuleField {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "{}", self.label())
+        write!(f, "{}", crate::locale::t(self.label()))
     }
 }
 
@@ -133,7 +133,7 @@ impl RuleOperator {
 
 impl std::fmt::Display for RuleOperator {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "{}", self.label())
+        write!(f, "{}", crate::locale::t(self.label()))
     }
 }
 
@@ -153,7 +153,7 @@ impl DateUnit {
 
 impl std::fmt::Display for DateUnit {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "{}", self.label())
+        write!(f, "{}", crate::locale::t(self.label()))
     }
 }
 
@@ -181,7 +181,7 @@ impl SmartPlaylistOrder {
 
 impl std::fmt::Display for SmartPlaylistOrder {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "{}", self.label())
+        write!(f, "{}", crate::locale::t(self.label()))
     }
 }
 
@@ -230,17 +230,17 @@ pub fn view<'a>(
     unique_albums: &[String],
     unique_genres: &[String],
 ) -> Element<'a, Message> {
-    let title_text = text(if state.editing_name.is_some() { "Edit Smart Playlist" } else { "Create Smart Playlist" })
+    let title_text = text(if state.editing_name.is_some() { crate::locale::t("Edit Smart Playlist") } else { crate::locale::t("Create Smart Playlist") })
         .size(20)
         .font(crate::ui::icons::ui_font_bold())
         .color(theme::text());
 
     let name_field = column![
-        text("Playlist Name")
+        text(crate::locale::t("Playlist Name"))
             .size(12)
             .color(theme::subtext())
             .font(crate::ui::icons::ui_font_bold()),
-        text_input("Name", &state.name)
+        text_input(crate::locale::t("Name"), &state.name)
             .on_input(|s| Message::SmartPlaylistBuilderMsg(SmartPlaylistBuilderEvent::NameChanged(s)))
             .padding(8)
             .width(Length::Fill),
@@ -269,12 +269,13 @@ pub fn view<'a>(
 
         match row_state.field {
             RuleField::Liked => {
-                let label_fn = |b: bool| if b { "Liked" } else { "Not Liked" };
-                
+                let liked_options = vec![crate::locale::t("Liked"), crate::locale::t("Not Liked")];
+                let selected = if row_state.boolean_value { crate::locale::t("Liked") } else { crate::locale::t("Not Liked") };
+
                 let view_liked_pick: Element<'a, Message> = pick_list(
-                    vec!["Liked", "Not Liked"],
-                    Some(label_fn(row_state.boolean_value)),
-                    move |s| Message::SmartPlaylistBuilderMsg(SmartPlaylistBuilderEvent::UpdateRuleBoolean(idx, s == "Liked"))
+                    liked_options,
+                    Some(selected),
+                    move |s| Message::SmartPlaylistBuilderMsg(SmartPlaylistBuilderEvent::UpdateRuleBoolean(idx, s == crate::locale::t("Liked")))
                 )
                 .width(Length::Fixed(120.0))
                 .into();
@@ -282,10 +283,12 @@ pub fn view<'a>(
                 value_container = value_container.push(view_liked_pick);
             }
             RuleField::HasLyrics => {
+                let yes = crate::locale::t("Yes");
+                let no = crate::locale::t("No");
                 let view_lyrics_pick: Element<'a, Message> = pick_list(
-                    vec!["Yes", "No"],
-                    Some(if row_state.boolean_value { "Yes" } else { "No" }),
-                    move |s| Message::SmartPlaylistBuilderMsg(SmartPlaylistBuilderEvent::UpdateRuleBoolean(idx, s == "Yes"))
+                    vec![yes, no],
+                    Some(if row_state.boolean_value { yes } else { no }),
+                    move |s| Message::SmartPlaylistBuilderMsg(SmartPlaylistBuilderEvent::UpdateRuleBoolean(idx, s == crate::locale::t("Yes")))
                 )
                 .width(Length::Fixed(100.0))
                 .into();
@@ -293,7 +296,7 @@ pub fn view<'a>(
                 value_container = value_container.push(view_lyrics_pick);
             }
             RuleField::LastPlayed => {
-                let days_input = text_input("number", &row_state.value)
+                let days_input = text_input(crate::locale::t("number"), &row_state.value)
                     .on_input(move |s| Message::SmartPlaylistBuilderMsg(SmartPlaylistBuilderEvent::UpdateRuleValue(idx, s)))
                     .padding(6)
                     .width(Length::Fixed(60.0));
@@ -312,27 +315,27 @@ pub fn view<'a>(
             }
             _ => {
                 if row_state.operator == RuleOperator::Between {
-                    let input1 = text_input("start", &row_state.value)
+                    let input1 = text_input(crate::locale::t("start"), &row_state.value)
                         .on_input(move |s| Message::SmartPlaylistBuilderMsg(SmartPlaylistBuilderEvent::UpdateRuleValue(idx, s)))
                         .padding(6)
                         .width(Length::Fill);
 
-                    let input2 = text_input("end", &row_state.value2)
+                    let input2 = text_input(crate::locale::t("end"), &row_state.value2)
                         .on_input(move |s| Message::SmartPlaylistBuilderMsg(SmartPlaylistBuilderEvent::UpdateRuleValue2(idx, s)))
                         .padding(6)
                         .width(Length::Fill);
 
-                    let content = row![input1, text(" and ").size(12), input2]
+                    let content = row![input1, text(crate::locale::t(" and ")).size(12), input2]
                         .align_y(Alignment::Center)
                         .width(Length::Fill);
 
                     value_container = value_container.push(content);
                 } else {
                     let placeholder = match row_state.field {
-                        RuleField::Year => "e.g. 2004",
-                        RuleField::PlayCount => "e.g. 10",
-                        RuleField::Duration => "e.g. 3:30",
-                        _ => "Value",
+                        RuleField::Year => crate::locale::t("e.g. 2004"),
+                        RuleField::PlayCount => crate::locale::t("e.g. 10"),
+                        RuleField::Duration => crate::locale::t("e.g. 3:30"),
+                        _ => crate::locale::t("Value"),
                     };
 
                     let text_field = text_input(placeholder, &row_state.value)
@@ -390,7 +393,7 @@ pub fn view<'a>(
 
     let add_rule_btn = button(
         row![
-            text("+ Add Rule")
+            text(crate::locale::t("+ Add Rule"))
                 .size(12)
                 .font(crate::ui::icons::ui_font_bold())
                 .color(theme::accent())
@@ -400,12 +403,12 @@ pub fn view<'a>(
     .style(theme::secondary_button)
     .padding([6, 12]);
 
-    let options_title = text("Playlist Options")
+    let options_title = text(crate::locale::t("Playlist Options"))
         .size(14)
         .font(crate::ui::icons::ui_font_bold())
         .color(theme::text());
 
-    let limit_chk = checkbox("Limit to", state.limit_enabled)
+    let limit_chk = checkbox(crate::locale::t("Limit to"), state.limit_enabled)
         .on_toggle(|b| Message::SmartPlaylistBuilderMsg(SmartPlaylistBuilderEvent::ToggleLimit(b)))
         .size(16);
 
@@ -426,18 +429,18 @@ pub fn view<'a>(
         Space::with_width(8),
         limit_input,
         Space::with_width(8),
-        text("songs selected by"),
+        text(crate::locale::t("songs selected by")),
         Space::with_width(8),
         order_pick,
     ]
     .align_y(Alignment::Center);
 
-    let live_updating_chk = checkbox("Live updating", state.live_updating)
+    let live_updating_chk = checkbox(crate::locale::t("Live updating"), state.live_updating)
         .on_toggle(|b| Message::SmartPlaylistBuilderMsg(SmartPlaylistBuilderEvent::ToggleLive(b)))
         .size(16);
 
     let save_btn = button(
-        text("Save")
+        text(crate::locale::t("Save"))
             .size(13)
             .color(theme::base())
             .font(crate::ui::icons::ui_font_bold())
@@ -447,7 +450,7 @@ pub fn view<'a>(
     .padding([8, 16]);
 
     let cancel_btn = button(
-        text("Cancel")
+        text(crate::locale::t("Cancel"))
             .size(13)
             .color(theme::text())
     )
@@ -469,7 +472,7 @@ pub fn view<'a>(
         Space::with_height(16),
         name_field,
         Space::with_height(16),
-        text("Rules (Match ALL of the following rules)")
+        text(crate::locale::t("Rules (Match ALL of the following rules)"))
             .size(12)
             .color(theme::subtext())
             .font(crate::ui::icons::ui_font_bold()),

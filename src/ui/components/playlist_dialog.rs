@@ -8,10 +8,10 @@ pub fn view(state: &PlaylistDialogState) -> Element<'static, Message> {
     let custom_playlists = crate::db::get(|db| db.playlists.keys().cloned().collect::<Vec<String>>());
 
     let title_text = match &state.mode {
-        PlaylistDialogMode::Create => "Create New Playlist",
-        PlaylistDialogMode::AddTrack(_) => "Add to Playlist",
-        PlaylistDialogMode::CreateWithTrack(_) => "Create Playlist with Song",
-        PlaylistDialogMode::Rename(_) => "Rename Playlist",
+        PlaylistDialogMode::Create => crate::locale::t("Create New Playlist"),
+        PlaylistDialogMode::AddTrack(_) => crate::locale::t("Add to Playlist"),
+        PlaylistDialogMode::CreateWithTrack(_) => crate::locale::t("Create Playlist with Song"),
+        PlaylistDialogMode::Rename(_) => crate::locale::t("Rename Playlist"),
     };
 
     let mut content = column![
@@ -24,30 +24,30 @@ pub fn view(state: &PlaylistDialogState) -> Element<'static, Message> {
 
     match &state.mode {
         PlaylistDialogMode::Create => {
-            let name_input = text_input("Playlist Name", &state.name_input)
+            let name_input = text_input(crate::locale::t("Playlist Name"), &state.name_input)
                 .on_input(Message::PlaylistInputChanged)
                 .font(icons::ui_font_for(&state.name_input))
                 .padding(8);
 
-            content = content.push(text("Name").size(12).color(theme::subtext()))
+            content = content.push(text(crate::locale::t("Name")).size(12).color(theme::subtext()))
                 .push(name_input)
                 .push(Space::with_height(16));
         }
         PlaylistDialogMode::CreateWithTrack(track) => {
-            let name_input = text_input("Playlist Name", &state.name_input)
+            let name_input = text_input(crate::locale::t("Playlist Name"), &state.name_input)
                 .on_input(Message::PlaylistInputChanged)
                 .font(icons::ui_font_for(&state.name_input))
                 .padding(8);
 
-            content = content.push(text("Name").size(12).color(theme::subtext()))
+            content = content.push(text(crate::locale::t("Name")).size(12).color(theme::subtext()))
                 .push(name_input)
                 .push(Space::with_height(8))
-                .push(text(format!("Song: {}", track.title)).size(11).color(theme::overlay0()).font(icons::ui_font_for(&track.title)))
+                .push(text(crate::locale::tf("Song: {title}", &[("title", &track.title)])).size(11).color(theme::overlay0()).font(icons::ui_font_for(&track.title)))
                 .push(Space::with_height(16));
         }
         PlaylistDialogMode::AddTrack(_) => {
             if custom_playlists.is_empty() {
-                content = content.push(text("No custom playlists found. Create one first!").size(14).color(theme::red()))
+                content = content.push(text(crate::locale::t("No custom playlists found. Create one first!")).size(14).color(theme::red()))
                     .push(Space::with_height(12));
             } else {
                 let current_selection = state.selected_playlist.clone().unwrap_or_else(|| custom_playlists[0].clone());
@@ -60,7 +60,7 @@ pub fn view(state: &PlaylistDialogState) -> Element<'static, Message> {
                 .padding(8)
                 .width(402);
 
-                content = content.push(text("Select Playlist").size(12).color(theme::subtext()))
+                content = content.push(text(crate::locale::t("Select Playlist")).size(12).color(theme::subtext()))
                     .push(select_dropdown)
                     .push(Space::with_height(12));
             }
@@ -68,12 +68,12 @@ pub fn view(state: &PlaylistDialogState) -> Element<'static, Message> {
             content = content.push(Space::with_height(16));
         }
         PlaylistDialogMode::Rename(_) => {
-            let name_input = text_input("New Playlist Name", &state.name_input)
+            let name_input = text_input(crate::locale::t("New Playlist Name"), &state.name_input)
                 .on_input(Message::PlaylistInputChanged)
                 .font(icons::ui_font_for(&state.name_input))
                 .padding(8);
 
-            content = content.push(text("New Name").size(12).color(theme::subtext()))
+            content = content.push(text(crate::locale::t("New Name")).size(12).color(theme::subtext()))
                 .push(name_input)
                 .push(Space::with_height(16));
         }
@@ -87,8 +87,8 @@ pub fn view(state: &PlaylistDialogState) -> Element<'static, Message> {
     };
 
     let submit_label = match &state.mode {
-        PlaylistDialogMode::CreateWithTrack(_) => "Create Playlist",
-        _ => "Submit",
+        PlaylistDialogMode::CreateWithTrack(_) => crate::locale::t("Create Playlist"),
+        _ => crate::locale::t("Submit"),
     };
 
     let submit_btn = if submit_enabled {
@@ -110,7 +110,7 @@ pub fn view(state: &PlaylistDialogState) -> Element<'static, Message> {
             })
     };
 
-    let cancel_btn = button(text("Cancel").color(theme::text()))
+    let cancel_btn = button(text(crate::locale::t("Cancel")).color(theme::text()))
         .on_press(Message::ClosePlaylistDialog)
         .padding([8, 16])
         .style(theme::secondary_button);
@@ -125,7 +125,7 @@ pub fn view(state: &PlaylistDialogState) -> Element<'static, Message> {
                         .font(icons::NERD_FONT_MONO)
                         .size(12)
                         .color(theme::subtext()),
-                    text("  Create new playlist with song")
+                    text(crate::locale::t("  Create new playlist with song"))
                         .size(12)
                         .color(theme::subtext()),
                 ]

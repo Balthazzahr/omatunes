@@ -271,8 +271,8 @@ music_dir = "~/Music"
 # Initial volume (0.0 = mute, 1.0 = 100%)
 volume = 0.8
 
-# Interface language. Options: "auto", "en", "pt_BR", "es"
-# "auto" detects from $LANG
+# Interface language. Options: "auto", "en", "ru"
+# "auto" detects from $LC_ALL, $LC_MESSAGES or $LANG
 language = "auto"
 
 # Seek step in seconds for the ← → arrow keys

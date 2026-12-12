@@ -2,8 +2,11 @@
 Version=1.0
 Type=Application
 Name=omaTUNES
+Name[ru]=omaTUNES
 GenericName=Music Player
+GenericName[ru]=Музыкальный проигрыватель
 Comment=Native Wayland music player and library manager
+Comment[ru]=Локальный музыкальный проигрыватель и библиотека для Wayland
 Exec=env WGPU_BACKEND=gl,vulkan omatunes
 Icon=omatunes
 Terminal=false
@@ -11,3 +14,4 @@ StartupNotify=true
 StartupWMClass=omatunes
 Categories=AudioVideo;Audio;Player;
 Keywords=music;player;audio;library;playlist;mpris;omatunes;
+Keywords[ru]=музыка;проигрыватель;аудио;библиотека;плейлист;mpris;omatunes;

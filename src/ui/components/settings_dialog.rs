@@ -59,17 +59,17 @@ fn section_header(label: &'static str) -> Element<'static, Message> {
 
 fn script_badge<'a>(class: ScriptClass) -> Element<'a, Message> {
     let label = match class {
-        ScriptClass::Latin => "Latin",
-        ScriptClass::Cjk => "CJK",
-        ScriptClass::Hangul => "Korean",
-        ScriptClass::Arabic => "Arabic",
-        ScriptClass::Cyrillic => "Cyrillic",
-        ScriptClass::Greek => "Greek",
-        ScriptClass::Hebrew => "Hebrew",
-        ScriptClass::Devanagari => "Devanagari",
-        ScriptClass::Thai => "Thai",
-        ScriptClass::Emoji => "Emoji",
-        ScriptClass::NerdSymbols => "Symbols",
+        ScriptClass::Latin => crate::locale::t("Latin"),
+        ScriptClass::Cjk => crate::locale::t("CJK"),
+        ScriptClass::Hangul => crate::locale::t("Korean"),
+        ScriptClass::Arabic => crate::locale::t("Arabic"),
+        ScriptClass::Cyrillic => crate::locale::t("Cyrillic"),
+        ScriptClass::Greek => crate::locale::t("Greek"),
+        ScriptClass::Hebrew => crate::locale::t("Hebrew"),
+        ScriptClass::Devanagari => crate::locale::t("Devanagari"),
+        ScriptClass::Thai => crate::locale::t("Thai"),
+        ScriptClass::Emoji => crate::locale::t("Emoji"),
+        ScriptClass::NerdSymbols => crate::locale::t("Symbols"),
     };
     container(
         text(label)
@@ -156,9 +156,9 @@ fn icon_button(icon: &'static str, message: Message) -> Element<'static, Message
 pub fn view<'a>(state: &'a SettingsState) -> Element<'a, Message> {
     // ── Shared data ───────────────────────────────────────────────────────────
     let theme_sources = vec![
-        "System".to_string(),
-        "Preset".to_string(),
-        "Custom".to_string(),
+        crate::locale::t("System").to_string(),
+        crate::locale::t("Preset").to_string(),
+        crate::locale::t("Custom").to_string(),
     ];
 
     let presets = vec![
@@ -172,22 +172,22 @@ pub fn view<'a>(state: &'a SettingsState) -> Element<'a, Message> {
     ];
 
     let playback_contexts: Vec<(&str, &str, &str)> = vec![
-        ("album", "Album", "\u{f001}"),
-        ("artist", "Artist", "\u{f4ff}"),
-        ("genre", "Genre", "\u{f02b}"),
-        ("user_playlist", "User Playlist", "\u{f0cb8}"),
-        ("smart_playlist", "Smart Playlist", "\u{f0d25}"),
+        ("album", crate::locale::t("Album"), "\u{f001}"),
+        ("artist", crate::locale::t("Artist"), "\u{f4ff}"),
+        ("genre", crate::locale::t("Genre"), "\u{f02b}"),
+        ("user_playlist", crate::locale::t("User Playlist"), "\u{f0cb8}"),
+        ("smart_playlist", crate::locale::t("Smart Playlist"), "\u{f0d25}"),
     ];
 
     // ── Left nav ──────────────────────────────────────────────────────────────
     let nav = column![
-        tab_button(ICON_LIBRARY, "Library", SettingsTab::Library, state.selected_tab == SettingsTab::Library),
-        tab_button(ICON_SLIDERS, "Playback", SettingsTab::Playback, state.selected_tab == SettingsTab::Playback),
-        tab_button(ICON_MONITOR, "Display", SettingsTab::Display, state.selected_tab == SettingsTab::Display),
-        tab_button(ICON_FONT, "Fonts", SettingsTab::Fonts, state.selected_tab == SettingsTab::Fonts),
-        tab_button(ICON_PALETTE, "Theme", SettingsTab::Theme, state.selected_tab == SettingsTab::Theme),
-        tab_button(crate::ui::icons::ICON_VISUALIZER, "Visualizer", SettingsTab::Visualizer, state.selected_tab == SettingsTab::Visualizer),
-        tab_button(ICON_KEYBOARD, "Shortcuts", SettingsTab::Shortcuts, state.selected_tab == SettingsTab::Shortcuts),
+        tab_button(ICON_LIBRARY, crate::locale::t("Library"), SettingsTab::Library, state.selected_tab == SettingsTab::Library),
+        tab_button(ICON_SLIDERS, crate::locale::t("Playback"), SettingsTab::Playback, state.selected_tab == SettingsTab::Playback),
+        tab_button(ICON_MONITOR, crate::locale::t("Display"), SettingsTab::Display, state.selected_tab == SettingsTab::Display),
+        tab_button(ICON_FONT, crate::locale::t("Fonts"), SettingsTab::Fonts, state.selected_tab == SettingsTab::Fonts),
+        tab_button(ICON_PALETTE, crate::locale::t("Theme"), SettingsTab::Theme, state.selected_tab == SettingsTab::Theme),
+        tab_button(crate::ui::icons::ICON_VISUALIZER, crate::locale::t("Visualizer"), SettingsTab::Visualizer, state.selected_tab == SettingsTab::Visualizer),
+        tab_button(ICON_KEYBOARD, crate::locale::t("Shortcuts"), SettingsTab::Shortcuts, state.selected_tab == SettingsTab::Shortcuts),
     ]
     .spacing(4)
     .width(160)
@@ -196,26 +196,26 @@ pub fn view<'a>(state: &'a SettingsState) -> Element<'a, Message> {
     // ── Right panel content ───────────────────────────────────────────────────
     let content: Element<'a, Message> = match state.selected_tab {
         SettingsTab::Library => {
-            let music_input = text_input("e.g. ~/Music", &state.music_dir)
+            let music_input = text_input(crate::locale::t("e.g. ~/Music"), &state.music_dir)
                 .on_input(Message::SettingsMusicDirChanged)
                 .padding(8);
 
-            let browse_btn = button(text("Browse").color(theme::text()))
+            let browse_btn = button(text(crate::locale::t("Browse")).color(theme::text()))
                 .on_press(Message::PickMusicFolder)
                 .padding([8, 14])
                 .style(theme::secondary_button);
 
-            let interval_input = text_input("e.g. 15", &state.auto_scan.interval_minutes.to_string())
+            let interval_input = text_input(crate::locale::t("e.g. 15"), &state.auto_scan.interval_minutes.to_string())
                 .on_input(Message::SettingsAutoScanIntervalChanged)
                 .padding(8);
 
             let mut panel = column![
-                section_header("Library"),
+                section_header(crate::locale::t("Library")),
                 Space::with_height(16),
                 row![
                     text(ICON_FOLDER).font(NERD_FONT_MONO).size(14).color(theme::overlay0()),
                     Space::with_width(6),
-                    field_label("Music Library Path"),
+                    field_label(crate::locale::t("Music Library Path")),
                 ].align_y(Alignment::Center),
                 Space::with_height(6),
                 row![
@@ -227,22 +227,22 @@ pub fn view<'a>(state: &'a SettingsState) -> Element<'a, Message> {
                 row![
                     text(ICON_AUTO_SCAN).font(NERD_FONT_MONO).size(14).color(theme::overlay0()),
                     Space::with_width(6),
-                    field_label("Library Scan Mode"),
+                    field_label(crate::locale::t("Library Scan Mode")),
                 ].align_y(Alignment::Center),
                 Space::with_height(8),
                 column![
-                    radio("Manual (F5 to scan)", "manual", Some(state.auto_scan.mode.as_str()), |_| Message::SettingsAutoScanModeChanged("manual".to_string()))
+                    radio(crate::locale::t("Manual (F5 to scan)"), "manual", Some(state.auto_scan.mode.as_str()), |_| Message::SettingsAutoScanModeChanged("manual".to_string()))
                         .spacing(8),
-                    radio("On Startup", "startup", Some(state.auto_scan.mode.as_str()), |_| Message::SettingsAutoScanModeChanged("startup".to_string()))
+                    radio(crate::locale::t("On Startup"), "startup", Some(state.auto_scan.mode.as_str()), |_| Message::SettingsAutoScanModeChanged("startup".to_string()))
                         .spacing(8),
-                    radio("Periodic", "periodic", Some(state.auto_scan.mode.as_str()), |_| Message::SettingsAutoScanModeChanged("periodic".to_string()))
+                    radio(crate::locale::t("Periodic"), "periodic", Some(state.auto_scan.mode.as_str()), |_| Message::SettingsAutoScanModeChanged("periodic".to_string()))
                         .spacing(8),
                 ].spacing(4),
             ].spacing(0);
 
             if state.auto_scan.mode == "periodic" {
                 panel = panel.push(Space::with_height(12));
-                panel = panel.push(field_label("Scan Interval (minutes)"));
+                panel = panel.push(field_label(crate::locale::t("Scan Interval (minutes)")));
                 panel = panel.push(Space::with_height(6));
                 panel = panel.push(interval_input);
             }
@@ -253,7 +253,7 @@ pub fn view<'a>(state: &'a SettingsState) -> Element<'a, Message> {
                     row![
                         text(ICON_AUTO_SCAN).font(NERD_FONT_MONO).size(14),
                         Space::with_width(8),
-                        text("Rescan Library Now (F5)").size(13).font(ui_font_bold()),
+                        text(crate::locale::t("Rescan Library Now (F5)")).size(13).font(ui_font_bold()),
                     ].align_y(Alignment::Center)
                 )
                 .on_press(Message::RescanLibrary)
@@ -281,9 +281,9 @@ pub fn view<'a>(state: &'a SettingsState) -> Element<'a, Message> {
             let mut defaults_table = column![
                 Space::with_height(8),
                 row![
-                    text("Context").font(ui_font_bold()).size(12).color(theme::subtext()).width(Length::FillPortion(3)),
-                    text("Shuffle").font(ui_font_bold()).size(12).color(theme::subtext()).width(Length::FillPortion(1)),
-                    text("Repeat").font(ui_font_bold()).size(12).color(theme::subtext()).width(Length::FillPortion(1)),
+                    text(crate::locale::t("Context")).font(ui_font_bold()).size(12).color(theme::subtext()).width(Length::FillPortion(3)),
+                    text(crate::locale::t("Shuffle")).font(ui_font_bold()).size(12).color(theme::subtext()).width(Length::FillPortion(1)),
+                    text(crate::locale::t("Repeat")).font(ui_font_bold()).size(12).color(theme::subtext()).width(Length::FillPortion(1)),
                 ]
                 .align_y(Alignment::Center)
                 .spacing(8),
@@ -357,19 +357,19 @@ pub fn view<'a>(state: &'a SettingsState) -> Element<'a, Message> {
 
             scrollable(
                 column![
-                    section_header("Playback"),
+                    section_header(crate::locale::t("Playback")),
                     Space::with_height(16),
                     row![
                         text(ICON_VOLUME_HIGH).font(NERD_FONT_MONO).size(14).color(theme::overlay0()),
                         Space::with_width(6),
-                        field_label("Initial Volume"),
+                        field_label(crate::locale::t("Initial Volume")),
                     ].align_y(Alignment::Center),
                     Space::with_height(6),
                     row![vol_slider, Space::with_width(12), vol_label].align_y(Alignment::Center),
                     Space::with_height(16),
-                    section_header("Per-Context Defaults"),
+                    section_header(crate::locale::t("Per-Context Defaults")),
                     Space::with_height(6),
-                    text("When you start playback from each context, these default shuffle/repeat states apply.")
+                    text(crate::locale::t("When you start playback from each context, these default shuffle/repeat states apply."))
                         .size(11)
                         .color(theme::overlay0()),
                     defaults_table,
@@ -392,14 +392,14 @@ pub fn view<'a>(state: &'a SettingsState) -> Element<'a, Message> {
             let scale_label = text(format!("{:.2}x", state.font_scale)).size(12).color(theme::text());
 
             let show_achievements_cb = checkbox(
-                "Show achievements icons in the main UI",
+                crate::locale::t("Show achievements icons in the main UI"),
                 state.show_achievements_in_ui,
             )
             .on_toggle(Message::SettingsShowAchievementsInUiChanged)
             .size(16);
 
             let show_toasts_cb = checkbox(
-                "Show toast notifications",
+                crate::locale::t("Show toast notifications"),
                 state.show_toasts,
             )
             .on_toggle(Message::SettingsShowToastsChanged)
@@ -407,12 +407,12 @@ pub fn view<'a>(state: &'a SettingsState) -> Element<'a, Message> {
 
             scrollable(
                 column![
-                    section_header("Display & Appearance"),
+                    section_header(crate::locale::t("Display & Appearance")),
                     Space::with_height(16),
                     row![
                         text("Aa").font(ui_font_bold()).size(14).color(theme::overlay0()),
                         Space::with_width(6),
-                        field_label("UI Scale (Zoom)"),
+                        field_label(crate::locale::t("UI Scale (Zoom)")),
                     ].align_y(Alignment::Center),
                     Space::with_height(6),
                     row![scale_slider, Space::with_width(12), scale_label].align_y(Alignment::Center),
@@ -420,7 +420,7 @@ pub fn view<'a>(state: &'a SettingsState) -> Element<'a, Message> {
                     row![
                         text("\u{f053f}").font(NERD_FONT_MONO).size(14).color(theme::overlay0()),
                         Space::with_width(6),
-                        field_label("Achievements UI Visibility"),
+                        field_label(crate::locale::t("Achievements UI Visibility")),
                     ].align_y(Alignment::Center),
                     Space::with_height(8),
                     show_achievements_cb,
@@ -428,7 +428,7 @@ pub fn view<'a>(state: &'a SettingsState) -> Element<'a, Message> {
                     row![
                         text("\u{f0f3}").font(NERD_FONT_MONO).size(14).color(theme::overlay0()),
                         Space::with_width(6),
-                        field_label("Toast Notifications"),
+                        field_label(crate::locale::t("Toast Notifications")),
                     ].align_y(Alignment::Center),
                     Space::with_height(8),
                     show_toasts_cb,
@@ -472,7 +472,7 @@ pub fn view<'a>(state: &'a SettingsState) -> Element<'a, Message> {
                 })
                 .collect();
 
-            let font_search_input = text_input("Search installed fonts...", &state.font_search)
+            let font_search_input = text_input(crate::locale::t("Search installed fonts..."), &state.font_search)
                 .on_input(Message::SettingsFontSearchChanged)
                 .padding(8)
                 .size(12)
@@ -489,13 +489,13 @@ pub fn view<'a>(state: &'a SettingsState) -> Element<'a, Message> {
                 }
                 if info.classes.is_empty() {
                     badge_row = badge_row.push(
-                        text("Latin only").size(10).color(theme::overlay0())
+                        text(crate::locale::t("Latin only")).size(10).color(theme::overlay0())
                     );
                 }
 
                 let primary_pill: Element<'a, Message> = if is_primary {
                     container(
-                        text("ACTIVE")
+                        text(crate::locale::t("ACTIVE"))
                             .size(9)
                             .font(ui_font_bold())
                             .color(theme::base())
@@ -514,7 +514,7 @@ pub fn view<'a>(state: &'a SettingsState) -> Element<'a, Message> {
                 let in_chain = state.font_fallback.contains(&info.family);
                 let action_btn: Element<'a, Message> = if in_chain {
                     container(
-                        text("in chain")
+                        text(crate::locale::t("in chain"))
                             .size(10)
                             .color(theme::overlay0())
                     )
@@ -522,7 +522,7 @@ pub fn view<'a>(state: &'a SettingsState) -> Element<'a, Message> {
                     .into()
                 } else {
                     button(
-                        text("+ Fallback")
+                        text(crate::locale::t("+ Fallback"))
                             .size(10)
                             .font(ui_font_bold())
                             .color(theme::accent())
@@ -576,7 +576,7 @@ pub fn view<'a>(state: &'a SettingsState) -> Element<'a, Message> {
             }
             if filtered.is_empty() {
                 font_list = font_list.push(
-                    text("No installed fonts match your search.").size(12).color(theme::overlay0()),
+                    text(crate::locale::t("No installed fonts match your search.")).size(12).color(theme::overlay0()),
                 );
             }
 
@@ -616,7 +616,7 @@ pub fn view<'a>(state: &'a SettingsState) -> Element<'a, Message> {
                 None::<String>,
                 Message::SettingsFontFallbackAdd,
             )
-            .placeholder("Add a font to fallback chain...")
+            .placeholder(crate::locale::t("Add a font to fallback chain..."))
             .padding(7)
             .width(Length::Fill);
 
@@ -624,7 +624,7 @@ pub fn view<'a>(state: &'a SettingsState) -> Element<'a, Message> {
                 row![
                     text(ICON_CHECK).font(NERD_FONT_MONO).size(12),
                     Space::with_width(6),
-                    text("Auto-Suggest Chain").size(12).font(ui_font_bold()),
+                    text(crate::locale::t("Auto-Suggest Chain")).size(12).font(ui_font_bold()),
                 ].align_y(Alignment::Center)
             )
             .on_press(Message::SettingsFontFallbackApplySuggested)
@@ -640,7 +640,7 @@ pub fn view<'a>(state: &'a SettingsState) -> Element<'a, Message> {
             if state.font_fallback.is_empty() {
                 chain_col = chain_col.push(
                     container(
-                        text("Automatic Fallback Mode: omaTUNES will automatically select the best installed font for each script (CJK, Korean, Arabic, Cyrillic, Emoji).")
+                        text(crate::locale::t("Automatic Fallback Mode: omaTUNES will automatically select the best installed font for each script (CJK, Korean, Arabic, Cyrillic, Emoji)."))
                             .size(11)
                             .color(theme::subtext())
                     )
@@ -704,16 +704,20 @@ pub fn view<'a>(state: &'a SettingsState) -> Element<'a, Message> {
             });
 
             let sample_caption: Element<'a, Message> = if missing.is_empty() {
-                text("All scripts covered by primary font.").size(11).color(theme::green()).into()
+                text(crate::locale::t("All scripts covered by primary font.")).size(11).color(theme::green()).into()
             } else {
                 let names: Vec<String> = missing.iter().map(|c| c.label().to_string()).collect();
-                let mut msg = format!(
-                    "Fallback active for: {}.",
-                    names.join(", ")
+                let joined = names.join(", ");
+                let mut msg = crate::locale::tf(
+                    "Fallback active for: {names}.",
+                    &[("names", &joined)],
                 );
                 for c in &missing {
                     if uncovered.contains(c) {
-                        msg.push_str(&format!(" (No font installed for {}.)", c.label()));
+                        msg.push_str(&crate::locale::tf(
+                            " (No font installed for {script}.)",
+                            &[("script", c.label())],
+                        ));
                     }
                 }
                 text(msg).size(11).color(theme::yellow()).into()
@@ -721,12 +725,16 @@ pub fn view<'a>(state: &'a SettingsState) -> Element<'a, Message> {
 
             scrollable(
                 column![
-                    section_header("Typography & Font Fallback"),
+                    section_header(crate::locale::t("Typography & Font Fallback")),
                     Space::with_height(12),
                     row![
-                        field_label("Primary Interface Font"),
+                        field_label(crate::locale::t("Primary Interface Font")),
                         Space::with_width(Length::Fill),
-                        text(if !primary_path.is_empty() { format!("File: {primary_path}") } else { String::new() })
+                        text(if !primary_path.is_empty() {
+                            crate::locale::tf("File: {path}", &[("path", &primary_path)])
+                        } else {
+                            String::new()
+                        })
                             .size(10)
                             .color(theme::overlay0()),
                     ].align_y(Alignment::Center),
@@ -735,21 +743,21 @@ pub fn view<'a>(state: &'a SettingsState) -> Element<'a, Message> {
                     Space::with_height(6),
                     scrollable(font_list).height(Length::Fixed(140.0)),
                     Space::with_height(16),
-                    field_label("Fallback Priority Chain"),
+                    field_label(crate::locale::t("Fallback Priority Chain")),
                     Space::with_height(4),
-                    text("When the primary font lacks a glyph, fallback fonts are consulted in order:")
+                    text(crate::locale::t("When the primary font lacks a glyph, fallback fonts are consulted in order:"))
                         .size(11)
                         .color(theme::overlay0()),
                     Space::with_height(6),
                     chain_col,
                     Space::with_height(16),
-                    field_label("Live Multilingual Preview"),
+                    field_label(crate::locale::t("Live Multilingual Preview")),
                     Space::with_height(6),
                     sample_render,
                     Space::with_height(4),
                     sample_caption,
                     Space::with_height(16),
-                    field_label("Supported Script Coverage"),
+                    field_label(crate::locale::t("Supported Script Coverage")),
                     Space::with_height(6),
                     legend,
                 ]
@@ -766,21 +774,35 @@ pub fn view<'a>(state: &'a SettingsState) -> Element<'a, Message> {
         }
 
         SettingsTab::Theme => {
+            let current_source = match state.theme_source.as_str() {
+                "Preset" => crate::locale::t("Preset"),
+                "Custom" => crate::locale::t("Custom"),
+                _ => crate::locale::t("System"),
+            };
             let source_pick = pick_list(
                 theme_sources,
-                Some(state.theme_source.clone()),
-                Message::SettingsThemeSourceChanged,
+                Some(current_source.to_string()),
+                |chosen: String| {
+                    let value = if chosen == crate::locale::t("Preset") {
+                        "Preset"
+                    } else if chosen == crate::locale::t("Custom") {
+                        "Custom"
+                    } else {
+                        "System"
+                    };
+                    Message::SettingsThemeSourceChanged(value.to_string())
+                },
             )
             .padding(8)
             .width(Length::Fill);
 
             let mut theming_col = column![
-                section_header("Theme"),
+                section_header(crate::locale::t("Theme")),
                 Space::with_height(16),
                 row![
                     text(ICON_PALETTE).font(NERD_FONT_MONO).size(14).color(theme::overlay0()),
                     Space::with_width(6),
-                    field_label("Theme Source"),
+                    field_label(crate::locale::t("Theme Source")),
                 ].align_y(Alignment::Center),
                 Space::with_height(6),
                 source_pick,
@@ -797,7 +819,7 @@ pub fn view<'a>(state: &'a SettingsState) -> Element<'a, Message> {
                 .width(Length::Fill);
 
                 theming_col = theming_col.push(Space::with_height(12));
-                theming_col = theming_col.push(field_label("Preset Theme"));
+                theming_col = theming_col.push(field_label(crate::locale::t("Preset Theme")));
                 theming_col = theming_col.push(Space::with_height(6));
                 theming_col = theming_col.push(preset_pick);
             }
@@ -882,7 +904,7 @@ pub fn view<'a>(state: &'a SettingsState) -> Element<'a, Message> {
                         if has_error {
                             let err_row: Element<'a, Message> = row![
                                 Space::with_width(148),
-                                text("Invalid hex (#RRGGBB)").size(10).color(theme::red()),
+                                text(crate::locale::t("Invalid hex (#RRGGBB)")).size(10).color(theme::red()),
                             ].into();
                             err_row
                         } else {
@@ -909,7 +931,10 @@ pub fn view<'a>(state: &'a SettingsState) -> Element<'a, Message> {
                         .width(18.0)
                         .height(18.0);
 
-                    let value_display = text(format!("{} (derived)", hex_val))
+                    let value_display = text(crate::locale::tf(
+                        "{value} (derived)",
+                        &[("value", hex_val)],
+                    ))
                         .size(11)
                         .font(ui_font_bold())
                         .color(theme::overlay0());
@@ -930,24 +955,24 @@ pub fn view<'a>(state: &'a SettingsState) -> Element<'a, Message> {
                 };
 
                 theming_col = theming_col.push(Space::with_height(12));
-                theming_col = theming_col.push(field_label("Custom Theme Palette"));
+                theming_col = theming_col.push(field_label(crate::locale::t("Custom Theme Palette")));
                 theming_col = theming_col.push(Space::with_height(8));
-                theming_col = theming_col.push(render_field("Background", "base", &state.custom_theme.base));
-                theming_col = theming_col.push(render_derived_swatch("Background (Deep)", &state.custom_theme.mantle));
-                theming_col = theming_col.push(render_derived_swatch("Panel Background", &state.custom_theme.surface0));
-                theming_col = theming_col.push(render_field("Primary Text", "text", &state.custom_theme.text));
-                theming_col = theming_col.push(render_derived_swatch("Secondary Text", &state.custom_theme.subtext));
-                theming_col = theming_col.push(render_derived_swatch("Muted / Icons", &state.custom_theme.overlay0));
-                theming_col = theming_col.push(render_field("Accent", "accent", &state.custom_theme.accent));
-                theming_col = theming_col.push(render_field("Green", "green", &state.custom_theme.green));
-                theming_col = theming_col.push(render_field("Red", "red", &state.custom_theme.red));
-                theming_col = theming_col.push(render_field("Yellow", "yellow", &state.custom_theme.yellow));
-                theming_col = theming_col.push(render_field("Blue", "blue", &state.custom_theme.blue));
+                theming_col = theming_col.push(render_field(crate::locale::t("Background"), "base", &state.custom_theme.base));
+                theming_col = theming_col.push(render_derived_swatch(crate::locale::t("Background (Deep)"), &state.custom_theme.mantle));
+                theming_col = theming_col.push(render_derived_swatch(crate::locale::t("Panel Background"), &state.custom_theme.surface0));
+                theming_col = theming_col.push(render_field(crate::locale::t("Primary Text"), "text", &state.custom_theme.text));
+                theming_col = theming_col.push(render_derived_swatch(crate::locale::t("Secondary Text"), &state.custom_theme.subtext));
+                theming_col = theming_col.push(render_derived_swatch(crate::locale::t("Muted / Icons"), &state.custom_theme.overlay0));
+                theming_col = theming_col.push(render_field(crate::locale::t("Accent"), "accent", &state.custom_theme.accent));
+                theming_col = theming_col.push(render_field(crate::locale::t("Green"), "green", &state.custom_theme.green));
+                theming_col = theming_col.push(render_field(crate::locale::t("Red"), "red", &state.custom_theme.red));
+                theming_col = theming_col.push(render_field(crate::locale::t("Yellow"), "yellow", &state.custom_theme.yellow));
+                theming_col = theming_col.push(render_field(crate::locale::t("Blue"), "blue", &state.custom_theme.blue));
 
                 let warnings = crate::ui::theme::check_custom_contrast_warnings(&state.custom_theme);
                 if !warnings.is_empty() {
                     let mut warning_list = column![
-                        text("Poor Contrast Detected:")
+                        text(crate::locale::t("Poor Contrast Detected:"))
                             .size(11)
                             .font(ui_font_bold())
                             .color(theme::yellow()),
@@ -957,7 +982,14 @@ pub fn view<'a>(state: &'a SettingsState) -> Element<'a, Message> {
 
                     for (name, cr, target) in warnings {
                         warning_list = warning_list.push(
-                            text(format!("• {} ratio is {:.2} (aim for ≥ {:.1})", name, cr, target))
+                            text(crate::locale::tf(
+                                "• {name} ratio is {ratio} (aim for ≥ {target})",
+                                &[
+                                    ("name", &name),
+                                    ("ratio", &format!("{cr:.2}")),
+                                    ("target", &format!("{target:.1}")),
+                                ],
+                            ))
                                 .size(11)
                                 .color(theme::subtext()),
                         );
@@ -997,75 +1029,75 @@ pub fn view<'a>(state: &'a SettingsState) -> Element<'a, Message> {
 
         SettingsTab::Visualizer => {
             let sensitivity_val = state.visualizer_sensitivity;
-            let sensitivity_label = format!("{:.1}x ({})", sensitivity_val, match sensitivity_val {
+            let sensitivity_label = format!("{:.1}x ({})", sensitivity_val, crate::locale::t(match sensitivity_val {
                 v if v < 0.6 => "Subtle",
                 v if v < 1.4 => "Dynamic",
                 _ => "High Energy",
-            });
+            }));
             let sensitivity_slider = slider(0.2_f32..=2.5_f32, sensitivity_val, Message::SettingsVisualizerSensitivityChanged).step(0.1_f32);
 
             let shift_val = state.color_shift_speed;
-            let shift_label = format!("{:.1}x ({})", shift_val, match shift_val {
+            let shift_label = format!("{:.1}x ({})", shift_val, crate::locale::t(match shift_val {
                 v if v < 0.1 => "Static Theme Colors",
                 v if v < 1.2 => "Smooth Spectrum Shift",
                 _ => "Fast Spectrum Shift",
-            });
+            }));
             let shift_slider = slider(0.0_f32..=2.0_f32, shift_val, Message::SettingsColorShiftSpeedChanged).step(0.1_f32);
 
-            let mode_names = vec![
-                "0: Mirrored Spectrograph",
-                "1: Radial Pulse",
-                "2: Liquid Ribbon",
-                "3: Particle Constellation",
-                "4: Depth Tunnel",
-                "5: Rolling Plains",
-                "6: Kaleidoscope Mirror",
-                "7: Cosmic Aurora",
-                "8: Retro Synthwave Horizon",
+            let mode_bases = [
+                crate::locale::t("Mirrored Spectrograph"),
+                crate::locale::t("Radial Pulse"),
+                crate::locale::t("Liquid Ribbon"),
+                crate::locale::t("Particle Constellation"),
+                crate::locale::t("Depth Tunnel"),
+                crate::locale::t("Rolling Plains"),
+                crate::locale::t("Kaleidoscope Mirror"),
+                crate::locale::t("Cosmic Aurora"),
+                crate::locale::t("Retro Synthwave Horizon"),
             ];
+            let mode_names: Vec<String> = mode_bases
+                .iter()
+                .enumerate()
+                .map(|(idx, name)| format!("{idx}: {name}"))
+                .collect();
 
             let selected_mode_name = mode_names.get(state.selected_visualizer_settings_mode.min(8)).cloned();
 
             let mode_picker = pick_list(
                 mode_names,
                 selected_mode_name,
-                |chosen| {
-                    let idx = match chosen {
-                        "0: Mirrored Spectrograph" => 0,
-                        "1: Radial Pulse" => 1,
-                        "2: Liquid Ribbon" => 2,
-                        "3: Particle Constellation" => 3,
-                        "4: Depth Tunnel" => 4,
-                        "5: Rolling Plains" => 5,
-                        "6: Kaleidoscope Mirror" => 6,
-                        "7: Cosmic Aurora" => 7,
-                        "8: Retro Synthwave Horizon" => 8,
-                        _ => 0,
-                    };
+                |chosen: String| {
+                    let idx = chosen
+                        .split(':')
+                        .next()
+                        .and_then(|value| value.trim().parse().ok())
+                        .unwrap_or(0);
                     Message::SettingsVisualizerSettingsModeSelected(idx)
                 }
             );
 
             // Background Mode Pick List (Theme, Custom RGB, Muted Reactive)
             let bg_modes = vec![
-                "Theme Default (Transparent)",
-                "Custom RGB Color",
-                "Muted Reactive Pulse",
+                crate::locale::t("Theme Default (Transparent)").to_string(),
+                crate::locale::t("Custom RGB Color").to_string(),
+                crate::locale::t("Muted Reactive Pulse").to_string(),
             ];
             let current_bg_mode_name = match state.visualizer_bg_mode {
-                1 => "Custom RGB Color",
-                2 => "Muted Reactive Pulse",
-                _ => "Theme Default (Transparent)",
+                1 => crate::locale::t("Custom RGB Color"),
+                2 => crate::locale::t("Muted Reactive Pulse"),
+                _ => crate::locale::t("Theme Default (Transparent)"),
             };
 
             let bg_mode_picker = pick_list(
                 bg_modes,
-                Some(current_bg_mode_name),
-                |chosen| {
-                    let idx = match chosen {
-                        "Custom RGB Color" => 1,
-                        "Muted Reactive Pulse" => 2,
-                        _ => 0,
+                Some(current_bg_mode_name.to_string()),
+                |chosen: String| {
+                    let idx = if chosen == crate::locale::t("Custom RGB Color") {
+                        1
+                    } else if chosen == crate::locale::t("Muted Reactive Pulse") {
+                        2
+                    } else {
+                        0
                     };
                     Message::SettingsVisualizerBgModeChanged(idx)
                 }
@@ -1077,20 +1109,20 @@ pub fn view<'a>(state: &'a SettingsState) -> Element<'a, Message> {
                     let bar_cnt = state.spectrograph_bar_count;
                     let bar_slider = slider(10.0_f32..=144.0_f32, bar_cnt as f32, |val| Message::SettingsSpectrographBarCountChanged(val as usize)).step(2.0_f32);
                     column![
-                        field_label("Spectrograph Bar Count (10 - 144)"),
-                        row![text(format!("{} spectrum bars", bar_cnt)).size(13).color(theme::text())],
+                        field_label(crate::locale::t("Spectrograph Bar Count (10 - 144)")),
+                        row![text(crate::locale::tf("{n} spectrum bars", &[("n", &bar_cnt.to_string())])).size(13).color(theme::text())],
                         Space::with_height(4),
                         bar_slider,
                         Space::with_height(6),
-                        text("Floating peak limiters bounce under simulated gravity and dynamically match zenith bar height color.").size(12).color(theme::subtext()),
+                        text(crate::locale::t("Floating peak limiters bounce under simulated gravity and dynamically match zenith bar height color.")).size(12).color(theme::subtext()),
                     ].spacing(4).into()
                 }
                 1 => {
                     let trail_val = state.ghost_trail_length;
                     let trail_slider = slider(2.0_f32..=16.0_f32, trail_val as f32, |val| Message::SettingsGhostTrailLengthChanged(val as usize)).step(1.0_f32);
                     column![
-                        field_label("Radial Pulse Shockwave Ring Trails"),
-                        row![text(format!("{} trailing shockwaves", trail_val)).size(13).color(theme::text())],
+                        field_label(crate::locale::t("Radial Pulse Shockwave Ring Trails")),
+                        row![text(crate::locale::tf("{n} trailing shockwaves", &[("n", &trail_val.to_string())])).size(13).color(theme::text())],
                         Space::with_height(4),
                         trail_slider,
                     ].spacing(4).into()
@@ -1099,8 +1131,8 @@ pub fn view<'a>(state: &'a SettingsState) -> Element<'a, Message> {
                     let trail_val = state.ghost_trail_length;
                     let trail_slider = slider(2.0_f32..=16.0_f32, trail_val as f32, |val| Message::SettingsGhostTrailLengthChanged(val as usize)).step(1.0_f32);
                     column![
-                        field_label("Liquid Ribbon Stream Layering"),
-                        row![text(format!("{} ghost ribbon frames", trail_val)).size(13).color(theme::text())],
+                        field_label(crate::locale::t("Liquid Ribbon Stream Layering")),
+                        row![text(crate::locale::tf("{n} ghost ribbon frames", &[("n", &trail_val.to_string())])).size(13).color(theme::text())],
                         Space::with_height(4),
                         trail_slider,
                     ].spacing(4).into()
@@ -1109,32 +1141,32 @@ pub fn view<'a>(state: &'a SettingsState) -> Element<'a, Message> {
                     let trail_val = state.ghost_trail_length;
                     let trail_slider = slider(2.0_f32..=16.0_f32, trail_val as f32, |val| Message::SettingsGhostTrailLengthChanged(val as usize)).step(1.0_f32);
                     column![
-                        field_label("Particle Constellation Trail Persistence"),
-                        row![text(format!("{} trail nodes", trail_val)).size(13).color(theme::text())],
+                        field_label(crate::locale::t("Particle Constellation Trail Persistence")),
+                        row![text(crate::locale::tf("{n} trail nodes", &[("n", &trail_val.to_string())])).size(13).color(theme::text())],
                         Space::with_height(4),
                         trail_slider,
                         Space::with_height(6),
-                        text("Renders 3x Lissajous winding loops with 120px node reach.").size(12).color(theme::subtext()),
+                        text(crate::locale::t("Renders 3x Lissajous winding loops with 120px node reach.")).size(12).color(theme::subtext()),
                     ].spacing(4).into()
                 }
                 4 => {
                     let warp_speed = state.depth_warp_speed;
                     let warp_slider = slider(0.2_f32..=2.5_f32, warp_speed, Message::SettingsDepthWarpSpeedChanged).step(0.1_f32);
                     column![
-                        field_label("Hyperdrive Warp Speed"),
-                        row![text(format!("{:.1}x forward velocity", warp_speed)).size(13).color(theme::text())],
+                        field_label(crate::locale::t("Hyperdrive Warp Speed")),
+                        row![text(crate::locale::tf("{value}x forward velocity", &[("value", &format!("{warp_speed:.1}"))])).size(13).color(theme::text())],
                         Space::with_height(4),
                         warp_slider,
                         Space::with_height(6),
-                        text("Renders unconstrained forward perspective expanding beyond visualizer bounds.").size(12).color(theme::subtext()),
+                        text(crate::locale::t("Renders unconstrained forward perspective expanding beyond visualizer bounds.")).size(12).color(theme::subtext()),
                     ].spacing(4).into()
                 }
                 5 => {
                     let decay_val = state.ghost_decay;
                     let decay_slider = slider(0.1_f32..=0.9_f32, decay_val, Message::SettingsGhostDecayChanged).step(0.05_f32);
                     column![
-                        field_label("3D Wireframe Grid Fade Decay"),
-                        row![text(format!("{:.2} grid decay", decay_val)).size(13).color(theme::text())],
+                        field_label(crate::locale::t("3D Wireframe Grid Fade Decay")),
+                        row![text(crate::locale::tf("{value} grid decay", &[("value", &format!("{decay_val:.2}"))])).size(13).color(theme::text())],
                         Space::with_height(4),
                         decay_slider,
                     ].spacing(4).into()
@@ -1143,73 +1175,75 @@ pub fn view<'a>(state: &'a SettingsState) -> Element<'a, Message> {
                     let axes_val = state.kaleidoscope_axes;
                     let axes_slider = slider(4.0_f32..=16.0_f32, axes_val as f32, |val| Message::SettingsKaleidoscopeAxesChanged(val as usize)).step(2.0_f32);
                     column![
-                        field_label("Kaleidoscope Mirror Symmetry Axes"),
-                        row![text(format!("{} symmetry axes", axes_val)).size(13).color(theme::text())],
+                        field_label(crate::locale::t("Kaleidoscope Mirror Symmetry Axes")),
+                        row![text(crate::locale::tf("{n} symmetry axes", &[("n", &axes_val.to_string())])).size(13).color(theme::text())],
                         Space::with_height(4),
                         axes_slider,
                     ].spacing(4).into()
                 }
                 7 => {
                     let aurora_presets = vec![
-                        "Emerald Glow & Aurora Magenta",
-                        "Solar Flare (Warm Orange & Gold)",
-                        "Polar Pink & Ice Blue",
+                        crate::locale::t("Emerald Glow & Aurora Magenta").to_string(),
+                        crate::locale::t("Solar Flare (Warm Orange & Gold)").to_string(),
+                        crate::locale::t("Polar Pink & Ice Blue").to_string(),
                     ];
                     let current_aurora_name = match state.aurora_preset {
-                        1 => "Solar Flare (Warm Orange & Gold)",
-                        2 => "Polar Pink & Ice Blue",
-                        _ => "Emerald Glow & Aurora Magenta",
+                        1 => crate::locale::t("Solar Flare (Warm Orange & Gold)"),
+                        2 => crate::locale::t("Polar Pink & Ice Blue"),
+                        _ => crate::locale::t("Emerald Glow & Aurora Magenta"),
                     };
 
                     let aurora_picker = pick_list(
                         aurora_presets,
-                        Some(current_aurora_name),
-                        |chosen| {
-                            let idx = match chosen {
-                                "Solar Flare (Warm Orange & Gold)" => 1,
-                                "Polar Pink & Ice Blue" => 2,
-                                _ => 0,
+                        Some(current_aurora_name.to_string()),
+                        |chosen: String| {
+                            let idx = if chosen == crate::locale::t("Solar Flare (Warm Orange & Gold)") {
+                                1
+                            } else if chosen == crate::locale::t("Polar Pink & Ice Blue") {
+                                2
+                            } else {
+                                0
                             };
                             Message::SettingsAuroraPresetChanged(idx)
                         }
                     );
 
                     column![
-                        field_label("Cosmic Aurora Color Palette Theme"),
+                        field_label(crate::locale::t("Cosmic Aurora Color Palette Theme")),
                         aurora_picker,
                     ].spacing(4).into()
                 }
                 8 => {
                     column![
-                        field_label("Retro Synthwave Horizon Aesthetics"),
-                        text("Featured: 3-stop sky gradient, static valley notch mountains, true sun cutouts, & matched magenta grid.").size(13).color(theme::subtext()),
+                        field_label(crate::locale::t("Retro Synthwave Horizon Aesthetics")),
+                        text(crate::locale::t("Featured: 3-stop sky gradient, static valley notch mountains, true sun cutouts, & matched magenta grid.")).size(13).color(theme::subtext()),
                     ].spacing(4).into()
                 }
                 _ => {
                     column![
-                        field_label("General Mode Settings"),
-                        text("Uses global reaction sensitivity & spectrum color shift.").size(13).color(theme::subtext()),
+                        field_label(crate::locale::t("General Mode Settings")),
+                        text(crate::locale::t("Uses global reaction sensitivity & spectrum color shift.")).size(13).color(theme::subtext()),
                     ].spacing(4).into()
                 }
             };
 
             let panel = column![
-                section_header("Visualizer Global & Mode Settings"),
+                section_header(crate::locale::t("Visualizer Global & Mode Settings")),
                 Space::with_height(16),
 
-                field_label("Reaction Intensity / Sensitivity"),
+                field_label(crate::locale::t("Reaction Intensity / Sensitivity")),
                 row![text(sensitivity_label).size(13).color(theme::text())],
                 Space::with_height(4),
                 sensitivity_slider,
 
                 Space::with_height(16),
-                field_label("Spectrum Color Shift Speed"),
+                field_label(crate::locale::t("Spectrum Color Shift Speed")),
                 row![text(shift_label).size(13).color(theme::text())],
                 Space::with_height(4),
                 shift_slider,
 
                 Space::with_height(16),
-                field_label("Visualizer Background Mode"),
+                field_label(crate::locale::t("Visualizer Background Mode")),
                 bg_mode_picker,
                 if state.visualizer_bg_mode == 1 {
                     let bg_hex = &state.visualizer_bg_color;
@@ -1276,7 +1310,7 @@ pub fn view<'a>(state: &'a SettingsState) -> Element<'a, Message> {
                     let bg_block: Element<'static, Message> = column![
                         Space::with_height(6),
                         row![
-                            text("Custom RGB Color:").size(12).color(theme::text()),
+                            text(crate::locale::t("Custom RGB Color:")).size(12).color(theme::text()),
                             Space::with_width(12),
                             bg_input,
                             Space::with_width(8),
@@ -1290,9 +1324,9 @@ pub fn view<'a>(state: &'a SettingsState) -> Element<'a, Message> {
                 },
 
                 Space::with_height(20),
-                section_header("Customize Mode Parameters"),
+                section_header(crate::locale::t("Customize Mode Parameters")),
                 Space::with_height(8),
-                field_label("Select Visualizer Mode to Customize"),
+                field_label(crate::locale::t("Select Visualizer Mode to Customize")),
                 mode_picker,
                 Space::with_height(12),
                 mode_settings_panel,
@@ -1319,23 +1353,23 @@ pub fn view<'a>(state: &'a SettingsState) -> Element<'a, Message> {
 
             scrollable(
                 column![
-                    section_header("Keyboard Shortcuts"),
+                    section_header(crate::locale::t("Keyboard Shortcuts")),
                     Space::with_height(16),
-                    row_item("Space", "Play / Pause / Play Selected Track"),
-                    row_item("N", "Next Track"),
-                    row_item("P", "Previous Track"),
-                    row_item("L / F", "Like / Unlike Song"),
-                    row_item("E", "Edit Metadata Tags"),
-                    row_item("C", "Create Custom Playlist"),
-                    row_item("A", "Add Current Song to Playlist"),
-                    row_item("Arrow Up/Down", "Navigate Lists (Sidebar/Tracks)"),
-                    row_item("F5", "Rescan Music Library Folder"),
-                    row_item("+ / -", "Increase / Decrease Volume"),
-                    row_item("] / [", "Increase / Decrease Scaling"),
-                    row_item("Right/Left", "Seek Forward / Backward"),
-                    row_item("Tab", "Focus next field / cycle ID3 inputs"),
-                    row_item("Shift + Tab", "Cycle ID3 input backwards"),
-                    row_item("/", "Focus song search input"),
+                    row_item("Space", crate::locale::t("Play / Pause / Play Selected Track")),
+                    row_item("N", crate::locale::t("Next Track")),
+                    row_item("P", crate::locale::t("Previous Track")),
+                    row_item("L / F", crate::locale::t("Like / Unlike Song")),
+                    row_item("E", crate::locale::t("Edit Metadata Tags")),
+                    row_item("C", crate::locale::t("Create Custom Playlist")),
+                    row_item("A", crate::locale::t("Add Current Song to Playlist")),
+                    row_item("Arrow Up/Down", crate::locale::t("Navigate Lists (Sidebar/Tracks)")),
+                    row_item("F5", crate::locale::t("Rescan Music Library Folder")),
+                    row_item("+ / -", crate::locale::t("Increase / Decrease Volume")),
+                    row_item("] / [", crate::locale::t("Increase / Decrease Scaling")),
+                    row_item("Right/Left", crate::locale::t("Seek Forward / Backward")),
+                    row_item("Tab", crate::locale::t("Focus next field / cycle ID3 inputs")),
+                    row_item("Shift + Tab", crate::locale::t("Cycle ID3 input backwards")),
+                    row_item("/", crate::locale::t("Focus song search input")),
                 ]
                 .spacing(8)
                 .padding(iced::Padding {
@@ -1367,12 +1401,12 @@ pub fn view<'a>(state: &'a SettingsState) -> Element<'a, Message> {
 
     let save_label = if has_contrast_warning {
         if state.confirm_save_anyway {
-            "Confirm Save Anyway"
+            crate::locale::t("Confirm Save Anyway")
         } else {
-            "Save Settings (Low Contrast)"
+            crate::locale::t("Save Settings (Low Contrast)")
         }
     } else {
-        "Save Settings"
+        crate::locale::t("Save Settings")
     };
 
     let save_btn = button(text(save_label).color(theme::base()))
@@ -1389,7 +1423,7 @@ pub fn view<'a>(state: &'a SettingsState) -> Element<'a, Message> {
             }
         });
 
-    let cancel_btn = button(text("Cancel").color(theme::text()))
+    let cancel_btn = button(text(crate::locale::t("Cancel")).color(theme::text()))
         .on_press(Message::CloseSettings)
         .padding([10, 20])
         .style(theme::secondary_button);
@@ -1436,7 +1470,7 @@ pub fn view<'a>(state: &'a SettingsState) -> Element<'a, Message> {
 
     let dialog_content = column![
         row![
-            text("App Settings")
+            text(crate::locale::t("App Settings"))
                 .size(20)
                 .font(ui_font_bold())
                 .color(theme::accent()),

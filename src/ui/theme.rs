@@ -445,25 +445,25 @@ pub fn check_custom_contrast_warnings(custom: &crate::config::CustomThemeConfig)
     if let (Some(b), Some(t)) = (base, text) {
         let cr = contrast_ratio(b, t);
         if cr < 4.5 {
-            warnings.push(("Text vs Base".to_string(), cr, 4.5));
+            warnings.push((crate::locale::t("Text vs Base").to_string(), cr, 4.5));
         }
     }
     if let (Some(b), Some(s)) = (base, subtext) {
         let cr = contrast_ratio(b, s);
         if cr < 3.0 {
-            warnings.push(("Subtext vs Base".to_string(), cr, 3.0));
+            warnings.push((crate::locale::t("Subtext vs Base").to_string(), cr, 3.0));
         }
     }
     if let (Some(b), Some(a)) = (base, accent) {
         let cr = contrast_ratio(b, a);
         if cr < 3.0 {
-            warnings.push(("Accent vs Base".to_string(), cr, 3.0));
+            warnings.push((crate::locale::t("Accent vs Base").to_string(), cr, 3.0));
         }
     }
     if let (Some(s0), Some(t)) = (surface0, text) {
         let cr = contrast_ratio(s0, t);
         if cr < 3.0 {
-            warnings.push(("Text vs Surface0".to_string(), cr, 3.0));
+            warnings.push((crate::locale::t("Text vs Surface0").to_string(), cr, 3.0));
         }
     }
     warnings

@@ -60,7 +60,7 @@ pub fn playback_controls<'a>(
         // Previous
         tooltip(
             icon_btn(icons::ICON_PREV, Message::PreviousTrack),
-            tip("Previous"),
+            tip(crate::locale::t("Previous")),
             iced::widget::tooltip::Position::Bottom,
         )
         .into(),
@@ -68,9 +68,9 @@ pub fn playback_controls<'a>(
         tooltip(
             icon_btn(play_icon, Message::PlayPause),
             tip(if *state == PlaybackState::Playing {
-                "Pause"
+                crate::locale::t("Pause")
             } else {
-                "Play"
+                crate::locale::t("Play")
             }),
             iced::widget::tooltip::Position::Bottom,
         )
@@ -78,7 +78,7 @@ pub fn playback_controls<'a>(
         // Next
         tooltip(
             icon_btn(icons::ICON_NEXT, Message::NextTrack),
-            tip("Next"),
+            tip(crate::locale::t("Next")),
             iced::widget::tooltip::Position::Bottom,
         )
         .into(),
@@ -93,7 +93,7 @@ pub fn playback_controls<'a>(
             .on_press(Message::ToggleShuffle)
             .style(iced::widget::button::text)
             .padding([8, 16]),
-            tip("Shuffle"),
+            tip(crate::locale::t("Shuffle")),
             iced::widget::tooltip::Position::Bottom,
         )
         .into(),
@@ -108,7 +108,7 @@ pub fn playback_controls<'a>(
             .on_press(Message::ToggleRepeat)
             .style(iced::widget::button::text)
             .padding([8, 16]),
-            tip("Repeat"),
+            tip(crate::locale::t("Repeat")),
             iced::widget::tooltip::Position::Bottom,
         )
         .into(),
@@ -129,7 +129,7 @@ pub fn playback_controls<'a>(
                 ))
                 .style(iced::widget::button::text)
                 .padding([8, 16]),
-                tip("Add to Playlist"),
+                tip(crate::locale::t("Add to Playlist")),
                 iced::widget::tooltip::Position::Bottom,
             )
             .into(),
@@ -148,7 +148,7 @@ pub fn playback_controls<'a>(
                 .on_press(Message::ToggleLikeTrack(track.clone()))
                 .style(iced::widget::button::text)
                 .padding([8, 16]),
-                tip(if is_liked { "Unlike" } else { "Like" }),
+                tip(if is_liked { crate::locale::t("Unlike") } else { crate::locale::t("Like") }),
                 iced::widget::tooltip::Position::Bottom,
             )
             .into(),

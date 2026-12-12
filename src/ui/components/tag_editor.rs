@@ -18,7 +18,7 @@ pub fn view<'a>(
     let cover_saved = state.just_saved.contains("cover");
     let lyrics_saved = state.just_saved.contains("lyrics");
     let title_input = container(
-        text_input("Title", &state.title)
+        text_input(crate::locale::t("Title"), &state.title)
             .id(iced::widget::text_input::Id::new("id3_title"))
             .on_input(Message::UpdateTagFieldTitle)
             .font(crate::ui::icons::ui_font_for(&state.title))
@@ -35,7 +35,7 @@ pub fn view<'a>(
     .padding(iced::Padding { top: 0.0, right: 0.0, bottom: 2.0, left: 0.0 });
 
     let artist_input = container(
-        text_input("Artist", &state.artist)
+        text_input(crate::locale::t("Artist"), &state.artist)
             .id(iced::widget::text_input::Id::new("id3_artist"))
             .on_input(Message::UpdateTagFieldArtist)
             .font(crate::ui::icons::ui_font_for(&state.artist))
@@ -52,7 +52,7 @@ pub fn view<'a>(
     .padding(iced::Padding { top: 0.0, right: 0.0, bottom: 2.0, left: 0.0 });
 
     let album_input = container(
-        text_input("Album", &state.album)
+        text_input(crate::locale::t("Album"), &state.album)
             .id(iced::widget::text_input::Id::new("id3_album"))
             .on_input(Message::UpdateTagFieldAlbum)
             .font(crate::ui::icons::ui_font_for(&state.album))
@@ -72,7 +72,7 @@ pub fn view<'a>(
     let disc_saved = state.just_saved.contains("disc");
     let year_saved = state.just_saved.contains("year");
     let track_num_input = container(
-        text_input("Track Number", &state.track_number)
+        text_input(crate::locale::t("Track Number"), &state.track_number)
             .id(iced::widget::text_input::Id::new("id3_track"))
             .on_input(Message::UpdateTagFieldTrackNumber)
             .padding(8)
@@ -88,7 +88,7 @@ pub fn view<'a>(
     .padding(iced::Padding { top: 0.0, right: 0.0, bottom: 2.0, left: 0.0 });
 
     let disc_num_input = container(
-        text_input("Disc Number", &state.disc_number)
+        text_input(crate::locale::t("Disc Number"), &state.disc_number)
             .id(iced::widget::text_input::Id::new("id3_disc"))
             .on_input(Message::UpdateTagFieldDiscNumber)
             .padding(8)
@@ -104,7 +104,7 @@ pub fn view<'a>(
     .padding(iced::Padding { top: 0.0, right: 0.0, bottom: 2.0, left: 0.0 });
 
     let year_input = container(
-        text_input("Year", &state.year)
+        text_input(crate::locale::t("Year"), &state.year)
             .id(iced::widget::text_input::Id::new("id3_year"))
             .on_input(Message::UpdateTagFieldYear)
             .padding(8)
@@ -120,12 +120,12 @@ pub fn view<'a>(
     .padding(iced::Padding { top: 0.0, right: 0.0, bottom: 2.0, left: 0.0 });
 
     let cover_display_val = match &state.cover_path {
-        Some(p) if p.starts_with("/tmp/omatunes_clip_") => "Image pasted".to_string(),
+        Some(p) if p.starts_with("/tmp/omatunes_clip_") => crate::locale::t("Image pasted").to_string(),
         Some(p) => p.clone(),
         None => String::new(),
     };
     let cover_path_val = cover_display_val;
-    let cover_input_field = text_input("Cover Image Path (jpg/png)", &cover_path_val)
+    let cover_input_field = text_input(crate::locale::t("Cover Image Path (jpg/png)"), &cover_path_val)
         .id(iced::widget::text_input::Id::new("id3_cover"))
         .on_input(Message::UpdateTagFieldCoverPath)
         .padding([8, 8])
@@ -194,9 +194,9 @@ pub fn view<'a>(
     });
 
     let cover_input = {
-        let browse_tip = iced::widget::tooltip(browse_btn, container(text("Browse for image").size(11).font(crate::ui::icons::ui_font()).color(theme::text())).padding([4, 8]).style(|_| iced::widget::container::Style { background: Some(iced::Background::Color(theme::surface0())), border: iced::Border { color: theme::overlay0(), width: 1.0, radius: 4.0.into() }, ..Default::default() }), iced::widget::tooltip::Position::Top);
-        let search_tip = iced::widget::tooltip(search_btn, container(text("Search artwork online").size(11).font(crate::ui::icons::ui_font()).color(theme::text())).padding([4, 8]).style(|_| iced::widget::container::Style { background: Some(iced::Background::Color(theme::surface0())), border: iced::Border { color: theme::overlay0(), width: 1.0, radius: 4.0.into() }, ..Default::default() }), iced::widget::tooltip::Position::Top);
-        let paste_tip = iced::widget::tooltip(paste_btn, container(text("Paste from clipboard").size(11).font(crate::ui::icons::ui_font()).color(theme::text())).padding([4, 8]).style(|_| iced::widget::container::Style { background: Some(iced::Background::Color(theme::surface0())), border: iced::Border { color: theme::overlay0(), width: 1.0, radius: 4.0.into() }, ..Default::default() }), iced::widget::tooltip::Position::Top);
+        let browse_tip = iced::widget::tooltip(browse_btn, container(text(crate::locale::t("Browse for image")).size(11).font(crate::ui::icons::ui_font()).color(theme::text())).padding([4, 8]).style(|_| iced::widget::container::Style { background: Some(iced::Background::Color(theme::surface0())), border: iced::Border { color: theme::overlay0(), width: 1.0, radius: 4.0.into() }, ..Default::default() }), iced::widget::tooltip::Position::Top);
+        let search_tip = iced::widget::tooltip(search_btn, container(text(crate::locale::t("Search artwork online")).size(11).font(crate::ui::icons::ui_font()).color(theme::text())).padding([4, 8]).style(|_| iced::widget::container::Style { background: Some(iced::Background::Color(theme::surface0())), border: iced::Border { color: theme::overlay0(), width: 1.0, radius: 4.0.into() }, ..Default::default() }), iced::widget::tooltip::Position::Top);
+        let paste_tip = iced::widget::tooltip(paste_btn, container(text(crate::locale::t("Paste from clipboard")).size(11).font(crate::ui::icons::ui_font()).color(theme::text())).padding([4, 8]).style(|_| iced::widget::container::Style { background: Some(iced::Background::Color(theme::surface0())), border: iced::Border { color: theme::overlay0(), width: 1.0, radius: 4.0.into() }, ..Default::default() }), iced::widget::tooltip::Position::Top);
         let cover_saved = state.just_saved.contains("cover");
         container(
             row![
@@ -215,7 +215,7 @@ pub fn view<'a>(
     };
 
     let apply_to_album_checkbox = checkbox(
-        "Apply changes (ticked fields) to entire album",
+        crate::locale::t("Apply changes (ticked fields) to entire album"),
         state.apply_to_album,
     )
     .on_toggle(Message::UpdateTagFieldApplyToAlbum)
@@ -254,8 +254,8 @@ pub fn view<'a>(
     };
 
     let tabs_header = row![
-        tab_btn(crate::app::TagEditorTab::Main, "Main"),
-        tab_btn(crate::app::TagEditorTab::Lyrics, "Lyrics"),
+        tab_btn(crate::app::TagEditorTab::Main, crate::locale::t("Main")),
+        tab_btn(crate::app::TagEditorTab::Lyrics, crate::locale::t("Lyrics")),
     ]
     .width(Length::Fill);
 
@@ -269,7 +269,7 @@ pub fn view<'a>(
                         .on_toggle(Message::ToggleTagFieldApplyTitle)
                         .size(16),
                     column![
-                        text("Title").size(12).color(theme::subtext()),
+                        text(crate::locale::t("Title")).size(12).color(theme::subtext()),
                         title_input
                     ].width(Length::Fill),
                     if title_saved { iced::Element::from(iced::widget::text::Text::<iced::Theme>::new(crate::ui::icons::ICON_CHECK).font(crate::ui::icons::NERD_FONT_MONO).size(14).color(theme::green())) } else { iced::Element::from(Space::with_width(0)) },
@@ -282,7 +282,7 @@ pub fn view<'a>(
                         .on_toggle(Message::ToggleTagFieldApplyArtist)
                         .size(16),
                     column![
-                        text("Artist").size(12).color(theme::subtext()),
+                        text(crate::locale::t("Artist")).size(12).color(theme::subtext()),
                         artist_input,
                         if !artist_suggestions.is_empty() {
                             iced::Element::from(column![
@@ -303,7 +303,7 @@ pub fn view<'a>(
                         .on_toggle(Message::ToggleTagFieldApplyAlbum)
                         .size(16),
                     column![
-                        text("Album").size(12).color(theme::subtext()),
+                        text(crate::locale::t("Album")).size(12).color(theme::subtext()),
                         album_input,
                         if !album_suggestions.is_empty() {
                             iced::Element::from(column![
@@ -321,24 +321,24 @@ pub fn view<'a>(
 
             if state.tracks.len() > 1 {
                 body = body.push(
-                    text(format!("Common genres across {} tracks:", state.tracks.len()))
+                    text(crate::locale::tf("Common genres across {n} tracks:", &[("n", &state.tracks.len().to_string())]))
                         .size(12).color(theme::subtext())
                 );
             } else {
                 body = body.push(
-                    text("Genres").size(12).color(theme::subtext())
+                    text(crate::locale::t("Genres")).size(12).color(theme::subtext())
                 );
             }
 
             let is_multi = state.tracks.len() > 1;
             for (i, (genre_val, apply_val)) in state.genres.iter().zip(state.apply_genres.iter()).enumerate() {
                 let is_new = i >= state.genres_original.len() || state.genres_original[i].is_empty();
-                let hint = format!("Genre {}", i + 1);
+                let hint = crate::locale::tf("Genre {n}", &[("n", &(i + 1).to_string())]);
                 let placeholder = if is_new {
                     if is_multi {
-                        "No Match, Overwrite all?".to_string()
+                        crate::locale::t("No Match, Overwrite all?").to_string()
                     } else {
-                        format!("New genre {}...", i + 1)
+                        crate::locale::tf("New genre {n}...", &[("n", &(i + 1).to_string())])
                     }
                 } else {
                     state.genres_original[i].clone()
@@ -447,7 +447,7 @@ pub fn view<'a>(
                             .on_toggle(Message::ToggleTagFieldApplyTrackNum)
                             .size(16),
                         column![
-                            text("Track #").size(12).color(theme::subtext()),
+                            text(crate::locale::t("Track #")).size(12).color(theme::subtext()),
                             track_num_input
                         ].width(Length::Fill),
                         if track_saved { iced::Element::from(iced::widget::text::Text::<iced::Theme>::new(crate::ui::icons::ICON_CHECK).font(crate::ui::icons::NERD_FONT_MONO).size(14).color(theme::green())) } else { iced::Element::from(Space::with_width(0)) },
@@ -458,7 +458,7 @@ pub fn view<'a>(
                             .on_toggle(Message::ToggleTagFieldApplyDiscNum)
                             .size(16),
                         column![
-                            text("Disc #").size(12).color(theme::subtext()),
+                            text(crate::locale::t("Disc #")).size(12).color(theme::subtext()),
                             disc_num_input
                         ].width(Length::Fill),
                         if disc_saved { iced::Element::from(iced::widget::text::Text::<iced::Theme>::new(crate::ui::icons::ICON_CHECK).font(crate::ui::icons::NERD_FONT_MONO).size(14).color(theme::green())) } else { iced::Element::from(Space::with_width(0)) },
@@ -469,7 +469,7 @@ pub fn view<'a>(
                             .on_toggle(Message::ToggleTagFieldApplyYear)
                             .size(16),
                         column![
-                            text("Year").size(12).color(theme::subtext()),
+                            text(crate::locale::t("Year")).size(12).color(theme::subtext()),
                             year_input
                         ].width(Length::Fill),
                         if year_saved { iced::Element::from(iced::widget::text::Text::<iced::Theme>::new(crate::ui::icons::ICON_CHECK).font(crate::ui::icons::NERD_FONT_MONO).size(14).color(theme::green())) } else { iced::Element::from(Space::with_width(0)) },
@@ -483,7 +483,7 @@ pub fn view<'a>(
                         .on_toggle(Message::ToggleTagFieldApplyCover)
                         .size(16),
                     column![
-                        text("Cover Path").size(12).color(theme::subtext()),
+                        text(crate::locale::t("Cover Path")).size(12).color(theme::subtext()),
                         cover_input
                     ].width(Length::Fill),
                     if cover_saved { iced::Element::from(iced::widget::text::Text::<iced::Theme>::new(crate::ui::icons::ICON_CHECK).font(crate::ui::icons::NERD_FONT_MONO).size(14).color(theme::green())) } else { iced::Element::from(Space::with_width(0)) },
@@ -496,7 +496,7 @@ pub fn view<'a>(
         if let Some(track) = state.tracks.first() {
             let duration_str = track.duration_str();
             let title = if track.title.trim().is_empty() {
-                "Unknown Title".to_string()
+                crate::locale::t("Unknown Title").to_string()
             } else {
                 track.title.clone()
             };
@@ -518,9 +518,9 @@ pub fn view<'a>(
                     .size(16),
                 column![
                     row![
-                        text("Lyrics").size(12).color(theme::subtext()),
+                        text(crate::locale::t("Lyrics")).size(12).color(theme::subtext()),
                         Space::with_width(Length::Fill),
-                        button(text("Search Online").size(10))
+                        button(text(crate::locale::t("Search Online")).size(10))
                             .on_press(Message::SearchLyricsOnline)
                             .style(theme::secondary_button)
                             .padding([2, 6]),
@@ -562,22 +562,22 @@ pub fn view<'a>(
                     ].spacing(8).align_y(Alignment::Center),
                     Space::with_height(8),
                     row![
-                        text(format!("Pending shift: {:+.2}s", state.pending_offset))
+                        text(crate::locale::tf("Pending shift: {value}s", &[("value", &format!("{:+.2}", state.pending_offset))]))
                             .size(12)
                             .color(theme::subtext()),
                         Space::with_width(Length::Fill),
-                        button(text("Reset").size(11).color(theme::text()))
+                        button(text(crate::locale::t("Reset")).size(11).color(theme::text()))
                             .on_press(Message::ResetPendingLyricOffset)
                             .style(theme::secondary_button)
                             .padding([4, 10]),
                         Space::with_width(6),
                         if state.pending_offset.abs() > 0.0001 {
-                            button(text("Apply").size(11).color(theme::base()))
+                            button(text(crate::locale::t("Apply")).size(11).color(theme::base()))
                                 .on_press(Message::ApplyPendingLyricOffset)
                                 .style(theme::primary_button)
                                 .padding([4, 10])
                         } else {
-                            button(text("Apply").size(11).color(theme::subtext()))
+                            button(text(crate::locale::t("Apply")).size(11).color(theme::subtext()))
                                 .style(theme::secondary_button)
                                 .padding([4, 10])
                         }
@@ -588,7 +588,7 @@ pub fn view<'a>(
     }
 
     let header_row = row![
-        text("Edit ID3 Tags")
+        text(crate::locale::t("Edit ID3 Tags"))
             .size(18)
             .font(crate::ui::icons::ui_font_bold())
             .color(theme::accent()),
@@ -641,17 +641,17 @@ pub fn view<'a>(
             .style(theme::secondary_button),
             Space::with_width(Length::Fill),
             row![
-                button(text("Cancel").color(theme::text()))
+                button(text(crate::locale::t("Cancel")).color(theme::text()))
                     .on_press(Message::CancelTagEditor)
                     .padding([8, 16])
                     .style(theme::secondary_button),
                 Space::with_width(12),
-                button(text("Close").color(theme::text()))
+                button(text(crate::locale::t("Close")).color(theme::text()))
                     .on_press(Message::CloseTagEditor)
                     .padding([8, 16])
                     .style(theme::secondary_button),
                 Space::with_width(12),
-                button(text("Save"))
+                button(text(crate::locale::t("Save")))
                     .on_press(Message::SaveTags)
                     .padding([8, 16])
                     .style(if state.is_saved { theme::save_button_saved } else { theme::save_button })

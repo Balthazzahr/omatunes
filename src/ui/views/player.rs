@@ -10,6 +10,16 @@ use crate::ui::{icons, theme};
 /// Half-second offset so lyrics don't appear ahead of the audio
 pub const LYRICS_OFFSET: std::time::Duration = std::time::Duration::from_millis(500);
 
+fn period_label_localized(label: &str) -> &'static str {
+    match label {
+        "Today" => crate::locale::t("Today"),
+        "This Week" => crate::locale::t("This Week"),
+        "This Month" => crate::locale::t("This Month"),
+        "This Year" => crate::locale::t("This Year"),
+        _ => crate::locale::t("All-Time"),
+    }
+}
+
 pub fn view(state: &AppState) -> Element<'_, Message> {
     let is_allowed = state.window_width >= (crate::app::MIN_NON_DRAWER_WIDTH + 450.0);
     let tab_strip_height = state.player_height - 28.0;
@@ -115,7 +125,7 @@ pub fn view(state: &AppState) -> Element<'_, Message> {
         .into()
     } else {
         column![
-            text(state.strings.no_track).color(theme::overlay0()).size(16),
+            text(crate::locale::t("No track")).color(theme::overlay0()).size(16),
         ]
         .into()
     };
@@ -316,8 +326,8 @@ pub fn tab_strip(state: &AppState) -> Element<'_, Message> {
 
     container(
         column![
-            tab_btn(crate::app::RightPanelTab::Visualizer, crate::ui::icons::ICON_VISUALIZER, "Visualizer"),
-            tab_btn(crate::app::RightPanelTab::Lyrics, crate::ui::icons::ICON_LYRICS, "Lyrics"),
+            tab_btn(crate::app::RightPanelTab::Visualizer, crate::ui::icons::ICON_VISUALIZER, crate::locale::t("Visualizer")),
+            tab_btn(crate::app::RightPanelTab::Lyrics, crate::ui::icons::ICON_LYRICS, crate::locale::t("Lyrics")),
         ]
         .width(Length::Fill)
         .height(Length::Fill)
@@ -346,15 +356,15 @@ pub fn right_panel(state: &AppState) -> Option<Element<'_, Message>> {
     let pane_content: Element<'_, Message> = match tab {
         crate::app::RightPanelTab::Visualizer => {
             let mode_names = [
-                "Mirrored Spectrograph",
-                "Radial Pulse",
-                "Liquid Ribbon",
-                "Particle Constellation",
-                "Depth Tunnel",
-                "Rolling Plains",
-                "Kaleidoscope Mirror",
-                "Cosmic Aurora",
-                "Synthwave Horizon",
+                crate::locale::t("Mirrored Spectrograph"),
+                crate::locale::t("Radial Pulse"),
+                crate::locale::t("Liquid Ribbon"),
+                crate::locale::t("Particle Constellation"),
+                crate::locale::t("Depth Tunnel"),
+                crate::locale::t("Rolling Plains"),
+                crate::locale::t("Kaleidoscope Mirror"),
+                crate::locale::t("Cosmic Aurora"),
+                crate::locale::t("Synthwave Horizon"),
             ];
 
             let mut dots_row = row![].spacing(6).align_y(Alignment::Center);
@@ -382,7 +392,7 @@ pub fn right_panel(state: &AppState) -> Option<Element<'_, Message>> {
 
             let dice_tooltip = tooltip(
                 dice_btn,
-                text("Random Visualizer Mode").size(12),
+                text(crate::locale::t("Random Visualizer Mode")).size(12),
                 tooltip::Position::Top,
             );
 
@@ -485,7 +495,7 @@ pub fn right_panel(state: &AppState) -> Option<Element<'_, Message>> {
             if let Some(track) = display_track {
                 if track.lyrics.trim().is_empty() {
                     container(
-                        text("No lyrics available.")
+                        text(crate::locale::t("No lyrics available."))
                             .color(theme::overlay0())
                             .size(14)
                             .align_y(iced::alignment::Vertical::Center)
@@ -603,7 +613,7 @@ pub fn right_panel(state: &AppState) -> Option<Element<'_, Message>> {
                 }
             } else {
                 container(
-                    text("No track selected")
+                    text(crate::locale::t("No track selected"))
                         .color(theme::overlay0())
                         .size(16)
                 )
@@ -772,19 +782,23 @@ pub fn period_breakdown_view(state: &crate::app::AppState) -> Element<'_, Messag
         let h = total_secs / 3600;
         let m = (total_secs % 3600) / 60;
         if h > 0 {
-            let hour_label = if h == 1 { "hour" } else { "hours" };
-            format!("{h} {hour_label} {m} Mins")
+            let hour_label = crate::locale::t(if h == 1 { "hour" } else { "hours" });
+            crate::locale::tf("{hours} {hour} {minutes} Mins", &[
+                ("hours", &h.to_string()),
+                ("hour", hour_label),
+                ("minutes", &m.to_string()),
+            ])
         } else {
-            format!("{m} Mins")
+            crate::locale::tf("{minutes} Mins", &[("minutes", &m.to_string())])
         }
     };
 
     let period_tabs_data = [
-        (crate::ui::icons::ICON_CALENDAR_DAY, "Day"),
-        (crate::ui::icons::ICON_CALENDAR_WEEK, "Week"),
-        (crate::ui::icons::ICON_CALENDAR_MONTH_FA, "Month"),
-        (crate::ui::icons::ICON_CALENDAR_YEAR, "Year"),
-        (crate::ui::icons::ICON_ALL_TIME, "All-Time"),
+        (crate::ui::icons::ICON_CALENDAR_DAY, crate::locale::t("Day")),
+        (crate::ui::icons::ICON_CALENDAR_WEEK, crate::locale::t("Week")),
+        (crate::ui::icons::ICON_CALENDAR_MONTH_FA, crate::locale::t("Month")),
+        (crate::ui::icons::ICON_CALENDAR_YEAR, crate::locale::t("Year")),
+        (crate::ui::icons::ICON_ALL_TIME, crate::locale::t("All-Time")),
     ];
 
     let mut period_tabs = row![].spacing(8).align_y(Alignment::Center);
@@ -881,7 +895,7 @@ pub fn period_breakdown_view(state: &crate::app::AppState) -> Element<'_, Messag
 
         if items.is_empty() {
             col = col.push(
-                text("No data yet")
+                text(crate::locale::t("No data yet"))
                     .font(crate::ui::icons::ui_font())
                     .size(small_size)
                     .color(theme::overlay0())
@@ -1061,15 +1075,15 @@ pub fn period_breakdown_view(state: &crate::app::AppState) -> Element<'_, Messag
 
     let tables = row![
         Space::with_width(12),
-        build_col("Artist", '\u{f4ff}', &breakdown.artist_minutes, &format_hours, text_size, small_size, |name| Message::SelectArtistFromBreakdown(name), is_all_time, artist_changes.as_ref(), viewed_changes.as_ref()),
+        build_col(crate::locale::t("Artist"), '\u{f4ff}', &breakdown.artist_minutes, &format_hours, text_size, small_size, |name| Message::SelectArtistFromBreakdown(name), is_all_time, artist_changes.as_ref(), viewed_changes.as_ref()),
         Space::with_width(12),
         sep(),
         Space::with_width(12),
-        build_col("Album", '\u{e271}', &breakdown.album_minutes, &format_hours, text_size, small_size, |name| Message::SelectAlbumFromBreakdown(name), is_all_time, album_changes.as_ref(), viewed_changes.as_ref()),
+        build_col(crate::locale::t("Album"), '\u{e271}', &breakdown.album_minutes, &format_hours, text_size, small_size, |name| Message::SelectAlbumFromBreakdown(name), is_all_time, album_changes.as_ref(), viewed_changes.as_ref()),
         Space::with_width(12),
         sep(),
         Space::with_width(12),
-        build_col("Genre", '\u{f02b}', &breakdown.genre_minutes, &format_hours, text_size, small_size, |name| Message::SelectGenreFromBreakdown(name), is_all_time, genre_changes.as_ref(), viewed_changes.as_ref()),
+        build_col(crate::locale::t("Genre"), '\u{f02b}', &breakdown.genre_minutes, &format_hours, text_size, small_size, |name| Message::SelectGenreFromBreakdown(name), is_all_time, genre_changes.as_ref(), viewed_changes.as_ref()),
         Space::with_width(12),
     ]
     .spacing(0)
@@ -1077,7 +1091,7 @@ pub fn period_breakdown_view(state: &crate::app::AppState) -> Element<'_, Messag
 
     let tab_selector = row![
         button(
-            text("Leaderboards")
+            text(crate::locale::t("Leaderboards"))
                 .font(crate::ui::icons::ui_font_bold())
                 .size(20)
         )
@@ -1095,7 +1109,7 @@ pub fn period_breakdown_view(state: &crate::app::AppState) -> Element<'_, Messag
         }),
         Space::with_width(12),
         button(
-            text("Achievements")
+            text(crate::locale::t("Achievements"))
                 .font(crate::ui::icons::ui_font_bold())
                 .size(20)
         )
@@ -1124,7 +1138,7 @@ pub fn period_breakdown_view(state: &crate::app::AppState) -> Element<'_, Messag
             Space::with_height(16),
             row![
                 Space::with_width(Length::Fill),
-                text(&breakdown.period_label)
+                text(period_label_localized(&breakdown.period_label))
                     .font(crate::ui::icons::ui_font_bold())
                     .size(15)
                     .color(theme::accent()),
@@ -1132,7 +1146,10 @@ pub fn period_breakdown_view(state: &crate::app::AppState) -> Element<'_, Messag
                     .font(crate::ui::icons::ui_font_bold())
                     .size(15)
                     .color(theme::subtext()),
-                text(format!("{} Tracks | {} played", breakdown.total_plays, format_header_time(breakdown.total_minutes)))
+                text(crate::locale::tf("{n} Tracks | {time} played", &[
+                    ("n", &breakdown.total_plays.to_string()),
+                    ("time", &format_header_time(breakdown.total_minutes)),
+                ]))
                     .font(crate::ui::icons::ui_font_bold())
                     .size(15)
                     .color(theme::subtext()),
@@ -1298,7 +1315,7 @@ fn achievements_tab_view(state: &crate::app::AppState) -> Element<'_, Message> {
     };
 
     let search_input = text_input(
-        "Search...",
+        crate::locale::t("Search..."),
         &state.achievements_search_query,
     )
     .on_input(Message::AchievementsSearchChanged)
@@ -1307,21 +1324,21 @@ fn achievements_tab_view(state: &crate::app::AppState) -> Element<'_, Message> {
 
     let top_bar = row![
         row![
-            make_sub_tab("Artists", crate::app::AchievementsSubTab::Artists),
+            make_sub_tab(crate::locale::t("Artists"), crate::app::AchievementsSubTab::Artists),
             Space::with_width(8),
-            make_sub_tab("Albums", crate::app::AchievementsSubTab::Albums),
+            make_sub_tab(crate::locale::t("Albums"), crate::app::AchievementsSubTab::Albums),
             Space::with_width(8),
-            make_sub_tab("Genres", crate::app::AchievementsSubTab::Genres),
+            make_sub_tab(crate::locale::t("Genres"), crate::app::AchievementsSubTab::Genres),
         ].align_y(Alignment::Center),
         Space::with_width(Length::Fill),
         search_input,
         Space::with_width(Length::Fill),
         row![
-            text("Sort:").font(crate::ui::icons::ui_font()).size(13).color(theme::subtext()),
+            text(crate::locale::t("Sort:")).font(crate::ui::icons::ui_font()).size(13).color(theme::subtext()),
             Space::with_width(6),
-            make_sort_btn("Level", crate::app::AchievementsSort::AchievementLevel),
+            make_sort_btn(crate::locale::t("Level"), crate::app::AchievementsSort::AchievementLevel),
             Space::with_width(4),
-            make_sort_btn("A-Z", crate::app::AchievementsSort::Alphabetical),
+            make_sort_btn(crate::locale::t("A-Z"), crate::app::AchievementsSort::Alphabetical),
         ].align_y(Alignment::Center),
     ]
     .align_y(Alignment::Center)
@@ -1351,7 +1368,7 @@ fn achievements_tab_view(state: &crate::app::AppState) -> Element<'_, Message> {
 
     let suggestions_bar: Element<'_, Message> = if !suggestions.is_empty() {
         let mut sug_row = row![
-            text("Suggestions:")
+            text(crate::locale::t("Suggestions:"))
                 .font(crate::ui::icons::ui_font())
                 .size(11)
                 .color(theme::subtext()),
@@ -1392,7 +1409,7 @@ fn achievements_tab_view(state: &crate::app::AppState) -> Element<'_, Message> {
 
     if filtered_items.is_empty() {
         list_col = list_col.push(
-            container(text("No items found").font(crate::ui::icons::ui_font()).color(theme::overlay0()))
+            container(text(crate::locale::t("No items found")).font(crate::ui::icons::ui_font()).color(theme::overlay0()))
                 .padding(24)
                 .width(Length::Fill)
                 .align_x(iced::alignment::Horizontal::Center)
@@ -1525,14 +1542,14 @@ fn achievements_tab_view(state: &crate::app::AppState) -> Element<'_, Message> {
 
                 let tooltip_body: Element<'_, Message> = container(
                     column![
-                        text(format!("{} plays", thresh))
+                        text(crate::locale::tf("{n} plays", &[("n", &thresh.to_string())]))
                             .font(crate::ui::icons::ui_font_bold())
                             .size(14)
                             .color(theme::text()),
                         text(if achieved {
-                            "Earned".to_string()
+                            crate::locale::t("Earned").to_string()
                         } else {
-                            format!("{} more plays to earn", remaining)
+                            crate::locale::tf("{n} more plays to earn", &[("n", &remaining.to_string())])
                         })
                             .font(crate::ui::icons::ui_font())
                             .size(11)
@@ -1687,12 +1704,12 @@ fn achievements_tab_view(state: &crate::app::AppState) -> Element<'_, Message> {
     let has_next = state.achievements_offset + 5 < total_items;
 
     let prev_btn = if has_previous {
-        button(text("Previous Page").font(crate::ui::icons::ui_font_bold()).size(13))
+        button(text(crate::locale::t("Previous Page")).font(crate::ui::icons::ui_font_bold()).size(13))
             .on_press(Message::ShowPreviousAchievements)
             .padding([6, 12])
             .style(crate::ui::theme::secondary_button)
     } else {
-        button(text("Previous Page").font(crate::ui::icons::ui_font_bold()).size(13))
+        button(text(crate::locale::t("Previous Page")).font(crate::ui::icons::ui_font_bold()).size(13))
             .padding([6, 12])
             .style(|_, _| iced::widget::button::Style {
                 text_color: theme::overlay0(),
@@ -1701,12 +1718,12 @@ fn achievements_tab_view(state: &crate::app::AppState) -> Element<'_, Message> {
     };
 
     let next_btn = if has_next {
-        button(text("Next Page").font(crate::ui::icons::ui_font_bold()).size(13))
+        button(text(crate::locale::t("Next Page")).font(crate::ui::icons::ui_font_bold()).size(13))
             .on_press(Message::ShowMoreAchievements)
             .padding([6, 12])
             .style(crate::ui::theme::secondary_button)
     } else {
-        button(text("Next Page").font(crate::ui::icons::ui_font_bold()).size(13))
+        button(text(crate::locale::t("Next Page")).font(crate::ui::icons::ui_font_bold()).size(13))
             .padding([6, 12])
             .style(|_, _| iced::widget::button::Style {
                 text_color: theme::overlay0(),
@@ -1720,7 +1737,10 @@ fn achievements_tab_view(state: &crate::app::AppState) -> Element<'_, Message> {
     let pagination_bar = row![
         prev_btn,
         Space::with_width(16),
-        text(format!("Page {} of {}", page_num, total_pages))
+        text(crate::locale::tf("Page {page} of {total}", &[
+            ("page", &page_num.to_string()),
+            ("total", &total_pages.to_string()),
+        ]))
             .font(crate::ui::icons::ui_font())
             .size(13)
             .color(theme::subtext()),
@@ -1902,7 +1922,7 @@ pub fn song_breakdown_view(
         row![
             back_btn(Message::CloseBreakdownSongView),
             Space::with_width(12),
-            text(format!("{} \u{2014} Song Breakdown", name))
+            text(crate::locale::tf("{name} — Song Breakdown", &[("name", name)]))
                 .font(crate::ui::icons::ui_font_for_bold(name))
                 .size(20)
                 .color(theme::accent()),
@@ -1911,7 +1931,7 @@ pub fn song_breakdown_view(
         ]
         .align_y(Alignment::Center),
         Space::with_height(16),
-        text(format!("Top {} songs by play count", total_items.min(100)))
+        text(crate::locale::tf("Top {n} songs by play count", &[("n", &total_items.min(100).to_string())]))
             .font(crate::ui::icons::ui_font())
             .size(14)
             .color(theme::subtext()),

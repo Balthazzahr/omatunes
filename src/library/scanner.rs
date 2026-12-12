@@ -207,7 +207,7 @@ fn read_tags(path: &Path) -> Result<TrackInfo> {
     let duration_ms = tagged.properties().duration().as_millis() as u64;
     let tags = tagged.primary_tag();
 
-    let unknown = crate::locale::get().unknown;
+    let unknown = crate::locale::t("Unknown");
 
     let title = tags
         .and_then(|t| t.title())

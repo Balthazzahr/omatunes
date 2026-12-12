@@ -594,8 +594,6 @@ pub struct AppState {
     pub iced_theme: iced::Theme,
     loaded_theme_name: String,
 
-    pub strings: &'static crate::locale::Strings,
-
     // Omatunes feature additions
     pub all_tracks: Arc<Vec<Track>>,
     pub search_query: String,
@@ -1009,7 +1007,6 @@ impl AppState {
             window_width: 960.0,
             iced_theme,
             loaded_theme_name,
-            strings: crate::locale::get(),
             all_tracks: initial_all_tracks,
             search_query: String::new(),
             filter_title: true,
@@ -1209,8 +1206,8 @@ impl AppState {
         if crate::ui::theme::did_theme_load_fail() && crate::config::get().theme_source == "System" {
             state.active_notifications.push(StatsNotification {
                 id: state.next_notification_id,
-                title: "System Theme Unavailable".to_string(),
-                message: "Could not load Omarchy theme from ~/.local/state/omarchy/current/theme/colors.toml — using lavender fallback. Check theme file and permissions.".to_string(),
+                title: crate::locale::t("System Theme Unavailable").to_string(),
+                message: crate::locale::t("Could not load Omarchy theme from ~/.local/state/omarchy/current/theme/colors.toml — using lavender fallback. Check theme file and permissions.").to_string(),
                 created_at: std::time::Instant::now(),
                 kind: ToastKind::ThemeError,
                 artist_name: None,
@@ -2616,8 +2613,8 @@ pub fn sort_tracks(tracks: &mut [Track], group_by: crate::db::GroupBy, sort_colu
                         if !already {
                             self.active_notifications.push(StatsNotification {
                                 id: self.next_notification_id,
-                                title: "System Theme Unavailable".to_string(),
-                                message: "Could not load Omarchy theme from ~/.local/state/omarchy/current/theme/colors.toml — using lavender fallback. Check theme file and permissions.".to_string(),
+                                title: crate::locale::t("System Theme Unavailable").to_string(),
+                                message: crate::locale::t("Could not load Omarchy theme from ~/.local/state/omarchy/current/theme/colors.toml — using lavender fallback. Check theme file and permissions.").to_string(),
                                 created_at: std::time::Instant::now(),
                                 kind: ToastKind::ThemeError,
                                 artist_name: None,
@@ -3745,8 +3742,8 @@ pub fn sort_tracks(tracks: &mut [Track], group_by: crate::db::GroupBy, sort_colu
                     self.next_notification_id += 1;
                     self.active_notifications.push(StatsNotification {
                         id: self.next_notification_id,
-                        title: "Library Updated".to_string(),
-                        message: format!("Library scan complete. {} tracks loaded.", count),
+                        title: crate::locale::t("Library Updated").to_string(),
+                        message: crate::locale::tf("Library scan complete. {n} tracks loaded.", &[("n", &count.to_string())]),
                         created_at: std::time::Instant::now(),
                         kind: ToastKind::LibraryUpdate,
                         artist_name: None,
@@ -3954,9 +3951,9 @@ pub fn sort_tracks(tracks: &mut [Track], group_by: crate::db::GroupBy, sort_colu
             Message::OpenPlaylistDialog(mode) => {
                 self.show_context_menu = None;
                 let initial_name = match &mode {
-                    PlaylistDialogMode::Create => "My Playlist".to_string(),
+                    PlaylistDialogMode::Create => crate::locale::t("My Playlist").to_string(),
                     PlaylistDialogMode::AddTrack(_) => String::new(),
-                    PlaylistDialogMode::CreateWithTrack(track) => format!("{} Playlist", track.title),
+                    PlaylistDialogMode::CreateWithTrack(track) => crate::locale::tf("{name} Playlist", &[("name", &track.title)]),
                     PlaylistDialogMode::Rename(old_name) => old_name.clone(),
                 };
                 let custom_playlists = crate::db::get(|db| db.playlists.keys().cloned().collect::<Vec<String>>());
@@ -3978,7 +3975,7 @@ pub fn sort_tracks(tracks: &mut [Track], group_by: crate::db::GroupBy, sort_colu
             Message::PlaylistCreateWithTrack(track) => {
                 if let Some(ref mut dialog) = self.playlist_dialog {
                     dialog.mode = PlaylistDialogMode::CreateWithTrack(track.clone());
-                    dialog.name_input = format!("{} Playlist", track.title);
+                    dialog.name_input = crate::locale::tf("{name} Playlist", &[("name", &track.title)]);
                 }
                 Task::none()
             }
@@ -5537,9 +5534,6 @@ pub fn sort_tracks(tracks: &mut [Track], group_by: crate::db::GroupBy, sort_colu
                         String::new()
                     };
 
-                    // Reload strings/locale
-                    self.strings = crate::locale::get();
-                    
                     self.show_settings = None;
                     
                     if cfg.music_path() != old_music_path {
@@ -5886,7 +5880,7 @@ pub fn sort_tracks(tracks: &mut [Track], group_by: crate::db::GroupBy, sort_colu
                 return Task::perform(
                     async {
                         rfd::AsyncFileDialog::new()
-                            .set_title("Choose Music Library Folder")
+                            .set_title(crate::locale::t("Choose Music Library Folder"))
                             .pick_folder()
                             .await
                             .map(|h| h.path().to_path_buf())
@@ -5908,7 +5902,7 @@ pub fn sort_tracks(tracks: &mut [Track], group_by: crate::db::GroupBy, sort_colu
                 return Task::perform(
                     async {
                         rfd::AsyncFileDialog::new()
-                            .set_title("Choose Cover Image")
+                            .set_title(crate::locale::t("Choose Cover Image"))
                             .add_filter("Images", &["jpg", "jpeg", "png", "webp"])
                             .pick_file()
                             .await
@@ -6453,7 +6447,7 @@ pub fn sort_tracks(tracks: &mut [Track], group_by: crate::db::GroupBy, sort_colu
                 let header_btn = button(
                     row![
                         text(arrow_icon).font(crate::ui::icons::NERD_FONT_MONO).size(11).color(theme::subtext()),
-                        text("Add to Playlist")
+                        text(crate::locale::t("Add to Playlist"))
                             .size(14)
                             .color(theme::subtext())
                             .font(crate::ui::icons::ui_font_bold())
@@ -6469,8 +6463,8 @@ pub fn sort_tracks(tracks: &mut [Track], group_by: crate::db::GroupBy, sort_colu
 
             let (title, hide_btn, create_btn): (String, Option<Element<'_, Message>>, _) = match target {
                 ContextMenuTarget::Artist(artist_name) => {
-                    let title = format!("Artist Menu: {artist_name}");
-                    let hide = button(text("Hide from UI").size(15))
+                    let title = crate::locale::tf("Artist Menu: {name}", &[("name", artist_name)]);
+                    let hide = button(text(crate::locale::t("Hide from UI")).size(15))
                         .on_press(Message::HideAlbumOrArtist(artist_name.clone(), true))
                         .style(item_style)
                         .padding([4, 8])
@@ -6497,7 +6491,7 @@ pub fn sort_tracks(tracks: &mut [Track], group_by: crate::db::GroupBy, sort_colu
                         playlist_select = playlist_select.push(pl_col);
                     }
 
-                    let create = button(text("+ Create playlist with this artist").size(15))
+                    let create = button(text(crate::locale::t("+ Create playlist with this artist")).size(15))
                         .on_press(Message::CreatePlaylistFromContext(artist_name.clone(), true))
                         .style(accent_item_style)
                         .padding([4, 8])
@@ -6506,8 +6500,8 @@ pub fn sort_tracks(tracks: &mut [Track], group_by: crate::db::GroupBy, sort_colu
                     (title, Some(hide.into()), create)
                 }
                 ContextMenuTarget::Album(album_name) => {
-                    let title = format!("Album Menu: {album_name}");
-                    let hide = button(text("Hide from UI").size(15))
+                    let title = crate::locale::tf("Album Menu: {name}", &[("name", album_name)]);
+                    let hide = button(text(crate::locale::t("Hide from UI")).size(15))
                         .on_press(Message::HideAlbumOrArtist(album_name.clone(), false))
                         .style(item_style)
                         .padding([4, 8])
@@ -6534,7 +6528,7 @@ pub fn sort_tracks(tracks: &mut [Track], group_by: crate::db::GroupBy, sort_colu
                         playlist_select = playlist_select.push(pl_col);
                     }
 
-                    let create = button(text("+ Create playlist with this album").size(15))
+                    let create = button(text(crate::locale::t("+ Create playlist with this album")).size(15))
                         .on_press(Message::CreatePlaylistFromContext(album_name.clone(), false))
                         .style(accent_item_style)
                         .padding([4, 8])
@@ -6543,7 +6537,7 @@ pub fn sort_tracks(tracks: &mut [Track], group_by: crate::db::GroupBy, sort_colu
                     (title, Some(hide.into()), create)
                 }
                 ContextMenuTarget::Track(track) => {
-                    let title = format!("Song Menu: {}", track.title);
+                    let title = crate::locale::tf("Song Menu: {title}", &[("title", &track.title)]);
                     
                     if self.playlist_menu_expanded {
                         let mut pl_col = column![].spacing(4);
@@ -6559,38 +6553,38 @@ pub fn sort_tracks(tracks: &mut [Track], group_by: crate::db::GroupBy, sort_colu
                         playlist_select = playlist_select.push(pl_col);
                     }
 
-                    let create = button(text("+ Create playlist with this song").size(15))
+                    let create = button(text(crate::locale::t("+ Create playlist with this song")).size(15))
                         .on_press(Message::CreatePlaylistWithTracks(track.title.clone(), vec![track.clone()]))
                         .style(accent_item_style)
                         .padding([4, 8])
                         .width(Length::Fill);
 
-                    let play_next_btn = button(text("Play Next").size(15))
+                    let play_next_btn = button(text(crate::locale::t("Play Next")).size(15))
                         .on_press(Message::PlayNext(vec![track.clone()]))
                         .style(item_style)
                         .padding([4, 8])
                         .width(Length::Fill);
 
-                    let add_queue_btn = button(text("Add to Queue").size(15))
+                    let add_queue_btn = button(text(crate::locale::t("Add to Queue")).size(15))
                         .on_press(Message::AddToQueue(vec![track.clone()]))
                         .style(item_style)
                         .padding([4, 8])
                         .width(Length::Fill);
 
-                    let like_label = if track.liked { "Unlike this song" } else { "Like this song" };
+                    let like_label = if track.liked { crate::locale::t("Unlike this song") } else { crate::locale::t("Like this song") };
                     let like_btn = button(text(like_label).size(15))
                         .on_press(Message::ToggleLikeTrack(track.clone()))
                         .style(item_style)
                         .padding([4, 8])
                         .width(Length::Fill);
 
-                    let tag_btn = button(text("Edit ID3 tag").size(15))
+                    let tag_btn = button(text(crate::locale::t("Edit ID3 tag")).size(15))
                         .on_press(Message::OpenTagEditor(vec![track.clone()]))
                         .style(item_style)
                         .padding([4, 8])
                         .width(Length::Fill);
 
-                    let folder_btn = button(text("Open local file folder").size(15))
+                    let folder_btn = button(text(crate::locale::t("Open local file folder")).size(15))
                         .on_press(Message::OpenLocalFolder(track.path.clone()))
                         .style(item_style)
                         .padding([4, 8])
@@ -6617,7 +6611,7 @@ pub fn sort_tracks(tracks: &mut [Track], group_by: crate::db::GroupBy, sort_colu
                             });
 
                             if is_member {
-                                let remove_btn = button(text("Remove from current playlist").size(15))
+                                let remove_btn = button(text(crate::locale::t("Remove from current playlist")).size(15))
                                     .on_press(Message::RemoveTrackFromPlaylist(playlist_name.clone(), track.clone()))
                                     .style(item_style)
                                     .padding([4, 8])
@@ -6637,7 +6631,7 @@ pub fn sort_tracks(tracks: &mut [Track], group_by: crate::db::GroupBy, sort_colu
                     }
 
                     if show_reset_order {
-                        let reset_order_btn = button(text("Reset to natural order").size(15))
+                        let reset_order_btn = button(text(crate::locale::t("Reset to natural order")).size(15))
                             .on_press(Message::ResetPlaylistSongOrder)
                             .style(item_style)
                             .padding([4, 8])
@@ -6649,7 +6643,7 @@ pub fn sort_tracks(tracks: &mut [Track], group_by: crate::db::GroupBy, sort_colu
                     (title, Some(track_actions.into()), create)
                 }
                 ContextMenuTarget::MultipleTracks(tracks) => {
-                    let title = format!("Selection Menu: {} Songs", tracks.len());
+                    let title = crate::locale::tf("Selection Menu: {n} Songs", &[("n", &tracks.len().to_string())]);
 
                     if self.playlist_menu_expanded {
                         let mut pl_col = column![].spacing(4);
@@ -6665,26 +6659,26 @@ pub fn sort_tracks(tracks: &mut [Track], group_by: crate::db::GroupBy, sort_colu
                         playlist_select = playlist_select.push(pl_col);
                     }
 
-                    let play_next_btn = button(text("Play Next").size(15))
+                    let play_next_btn = button(text(crate::locale::t("Play Next")).size(15))
                         .on_press(Message::PlayNext(tracks.clone()))
                         .style(item_style)
                         .padding([4, 8])
                         .width(Length::Fill);
 
-                    let add_queue_btn = button(text("Add to Queue").size(15))
+                    let add_queue_btn = button(text(crate::locale::t("Add to Queue")).size(15))
                         .on_press(Message::AddToQueue(tracks.clone()))
                         .style(item_style)
                         .padding([4, 8])
                         .width(Length::Fill);
 
-                    let tag_btn = button(text("Edit ID3 tags").size(15))
+                    let tag_btn = button(text(crate::locale::t("Edit ID3 tags")).size(15))
                         .on_press(Message::OpenTagEditor(tracks.clone()))
                         .style(item_style)
                         .padding([4, 8])
                         .width(Length::Fill);
 
-                    let create = button(text("+ Create playlist with selection").size(15))
-                        .on_press(Message::CreatePlaylistWithTracks("Selected Tracks Playlist".to_string(), tracks.clone()))
+                    let create = button(text(crate::locale::t("+ Create playlist with selection")).size(15))
+                        .on_press(Message::CreatePlaylistWithTracks(crate::locale::t("Selected Tracks Playlist").to_string(), tracks.clone()))
                         .style(accent_item_style)
                         .padding([4, 8])
                         .width(Length::Fill);
@@ -6700,13 +6694,13 @@ pub fn sort_tracks(tracks: &mut [Track], group_by: crate::db::GroupBy, sort_colu
                     (title, Some(selection_actions.into()), create)
                 }
                 ContextMenuTarget::Playlist(name) => {
-                    let title = format!("Playlist: {name}");
-                    let rename_btn = button(text("Rename Playlist").size(15))
+                    let title = crate::locale::tf("Playlist: {name}", &[("name", name)]);
+                    let rename_btn = button(text(crate::locale::t("Rename Playlist")).size(15))
                         .on_press(Message::OpenPlaylistDialog(PlaylistDialogMode::Rename(name.clone())))
                         .style(item_style)
                         .padding([4, 8])
                         .width(Length::Fill);
-                    let delete_btn = button(text("Delete Playlist").size(15))
+                    let delete_btn = button(text(crate::locale::t("Delete Playlist")).size(15))
                         .on_press(Message::DeletePlaylist(name.clone()))
                         .style(item_style)
                         .padding([4, 8])
@@ -6722,13 +6716,13 @@ pub fn sort_tracks(tracks: &mut [Track], group_by: crate::db::GroupBy, sort_colu
                     (title, Some(playlist_actions.into()), dummy_create)
                 }
                 ContextMenuTarget::SmartPlaylist(name) => {
-                    let title = format!("Smart Playlist: {name}");
-                    let edit_btn = button(text("Edit Smart Playlist").size(15))
+                    let title = crate::locale::tf("Smart Playlist: {name}", &[("name", name)]);
+                    let edit_btn = button(text(crate::locale::t("Edit Smart Playlist")).size(15))
                         .on_press(Message::EditSmartPlaylist(name.clone()))
                         .style(item_style)
                         .padding([4, 8])
                         .width(Length::Fill);
-                    let delete_btn = button(text("Delete Smart Playlist").size(15))
+                    let delete_btn = button(text(crate::locale::t("Delete Smart Playlist")).size(15))
                         .on_press(Message::DeleteSmartPlaylist(name.clone()))
                         .style(item_style)
                         .padding([4, 8])
@@ -6744,11 +6738,11 @@ pub fn sort_tracks(tracks: &mut [Track], group_by: crate::db::GroupBy, sort_colu
                     (title, Some(playlist_actions.into()), dummy_create)
                 }
                 ContextMenuTarget::Header(_clicked_col) => {
-                    let title = "Table Columns".to_string();
+                    let title = crate::locale::t("Table Columns").to_string();
                     let active_cols = crate::db::get(|db| db.table_columns.clone());
 
                     let mut cols_col = column![
-                        text("Show / Hide:")
+                        text(crate::locale::t("Show / Hide:"))
                             .size(13)
                             .color(theme::subtext())
                             .font(crate::ui::icons::ui_font_bold()),
@@ -6757,7 +6751,7 @@ pub fn sort_tracks(tracks: &mut [Track], group_by: crate::db::GroupBy, sort_colu
 
                     // All columns in order (visible and hidden in one list)
                     for &col in &active_cols {
-                        let col_label = col.label();
+                        let col_label = crate::locale::t(col.label());
                         let is_visible = crate::db::get(|db| !db.hidden_columns.contains(&col));
                         let is_dragging_this = self.context_dragging_column == Some(col);
                         let is_hover_target = self.context_drag_hover_column == Some(col);
@@ -6841,7 +6835,7 @@ pub fn sort_tracks(tracks: &mut [Track], group_by: crate::db::GroupBy, sort_colu
                     cols_col = cols_col.push(Space::with_height(8));
                     cols_col = cols_col.push(
                         button(
-                            text("Reset Default Order")
+                            text(crate::locale::t("Reset Default Order"))
                                 .size(13)
                                 .font(crate::ui::icons::ui_font_bold())
                                 .color(theme::accent())
@@ -6854,7 +6848,7 @@ pub fn sort_tracks(tracks: &mut [Track], group_by: crate::db::GroupBy, sort_colu
                     cols_col = cols_col.push(Space::with_height(4));
                     cols_col = cols_col.push(
                         button(
-                            text("Reset Default Columns")
+                            text(crate::locale::t("Reset Default Columns"))
                                 .size(13)
                                 .font(crate::ui::icons::ui_font_bold())
                                 .color(theme::accent())
@@ -7099,7 +7093,7 @@ pub fn sort_tracks(tracks: &mut [Track], group_by: crate::db::GroupBy, sort_colu
                 row![
                     text(crate::ui::icons::ICON_REPEAT).font(crate::ui::icons::NERD_FONT_MONO).size(16).color(theme::accent()),
                     Space::with_width(10),
-                    text("Updating library…").size(13).font(crate::ui::icons::ui_font_bold()).color(theme::text()),
+                    text(crate::locale::t("Updating library…")).size(13).font(crate::ui::icons::ui_font_bold()).color(theme::text()),
                 ].align_y(Alignment::Center)
             )
             .padding([14, 22])
@@ -7146,13 +7140,13 @@ pub fn sort_tracks(tracks: &mut [Track], group_by: crate::db::GroupBy, sort_colu
         // Header row: "Queue" label + count + Clear button
         let queue_count = self.queue.len();
         let header = row![
-            text(format!("Queue ({queue_count})"))
+            text(crate::locale::tf("Queue ({n})", &[("n", &queue_count.to_string())]))
                 .size(12)
                 .font(crate::ui::icons::ui_font_bold())
                 .color(theme::subtext())
                 .width(Length::Fill),
             button(
-                text("Clear")
+                text(crate::locale::t("Clear"))
                     .size(11)
                     .color(theme::red())
             )
@@ -7188,7 +7182,7 @@ pub fn sort_tracks(tracks: &mut [Track], group_by: crate::db::GroupBy, sort_colu
         if self.queue.is_empty() {
             rows.push(
                 container(
-                    text("The play queue is empty.")
+                    text(crate::locale::t("The play queue is empty."))
                         .size(13)
                         .color(theme::overlay0())
                 )
@@ -7381,7 +7375,7 @@ pub fn sort_tracks(tracks: &mut [Track], group_by: crate::db::GroupBy, sort_colu
     }
 
     fn shortcuts_modal_view(&self) -> Element<'_, Message> {
-        let title = text("Keyboard Shortcuts")
+        let title = text(crate::locale::t("Keyboard Shortcuts"))
             .size(20)
             .font(crate::ui::icons::ui_font_bold())
             .color(theme::accent());
@@ -7416,21 +7410,21 @@ pub fn sort_tracks(tracks: &mut [Track], group_by: crate::db::GroupBy, sort_colu
             ]
             .align_y(Alignment::Center),
             Space::with_height(16),
-            row_item("Space", "Play / Pause / Play Selected Track"),
-            row_item("N", "Next Track"),
-            row_item("P", "Previous Track"),
-            row_item("L / F", "Like / Unlike Song"),
-            row_item("E", "Edit Metadata Tags"),
-            row_item("C", "Create Custom Playlist"),
-            row_item("A", "Add Current Song to Playlist"),
-            row_item("Arrow Up/Down", "Navigate Lists (Sidebar/Tracks)"),
-            row_item("F5", "Rescan Music Library Folder"),
-            row_item("+ / -", "Increase / Decrease Volume"),
-            row_item("] / [", "Increase / Decrease Scaling"),
-            row_item("Right/Left", "Seek Forward / Backward"),
-            row_item("Tab", "Focus next field / cycle ID3 inputs"),
-            row_item("Shift + Tab", "Cycle ID3 input backwards"),
-            row_item("/", "Focus song search input"),
+            row_item("Space", crate::locale::t("Play / Pause / Play Selected Track")),
+            row_item("N", crate::locale::t("Next Track")),
+            row_item("P", crate::locale::t("Previous Track")),
+            row_item("L / F", crate::locale::t("Like / Unlike Song")),
+            row_item("E", crate::locale::t("Edit Metadata Tags")),
+            row_item("C", crate::locale::t("Create Custom Playlist")),
+            row_item("A", crate::locale::t("Add Current Song to Playlist")),
+            row_item("Arrow Up/Down", crate::locale::t("Navigate Lists (Sidebar/Tracks)")),
+            row_item("F5", crate::locale::t("Rescan Music Library Folder")),
+            row_item("+ / -", crate::locale::t("Increase / Decrease Volume")),
+            row_item("] / [", crate::locale::t("Increase / Decrease Scaling")),
+            row_item("Right/Left", crate::locale::t("Seek Forward / Backward")),
+            row_item("Tab", crate::locale::t("Focus next field / cycle ID3 inputs")),
+            row_item("Shift + Tab", crate::locale::t("Cycle ID3 input backwards")),
+            row_item("/", crate::locale::t("Focus song search input")),
         ]
         .spacing(10)
         .padding(24);
