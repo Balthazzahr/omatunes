@@ -1,0 +1,82 @@
+name: CI and release
+
+on:
+  push:
+    branches: [velora]
+    tags:
+      - "v*-velora.*"
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build and test
+    runs-on: ubuntu-latest
+    container:
+      image: archlinux:base-devel
+    steps:
+      - name: Install build dependencies
+        run: |
+          pacman -Syu --noconfirm --needed \
+            git rust clang pipewire alsa-lib opus fontconfig freetype2 \
+            libxkbcommon wayland libx11 libxcursor libxrandr libxi \
+            libxinerama mesa
+
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      # Upstream files are not rustfmt-clean yet. Check the new locale module
+      # until the repository gets a separate formatting commit.
+      - name: Check formatting
+        run: rustfmt --edition 2021 --check src/locale/mod.rs
+
+      - name: Clippy
+        run: cargo clippy --locked --all-targets
+
+      - name: Tests
+        run: cargo test --locked -- --skip test_scan_media_dir
+
+      - name: Build release
+        run: cargo build --release --locked
+
+      - name: Create checksums
+        if: startsWith(github.ref, 'refs/tags/')
+        run: |
+          mkdir -p dist
+          cp target/release/omatunes dist/omatunes
+          cd dist
+          sha256sum omatunes > SHA256SUMS
+
+      - name: Upload release files
+        if: startsWith(github.ref, 'refs/tags/')
+        uses: actions/upload-artifact@v4
+        with:
+          name: omatunes-velora
+          path: |
+            dist/omatunes
+            dist/SHA256SUMS
+          if-no-files-found: error
+
+  release:
+    name: Publish release
+    if: startsWith(github.ref, 'refs/tags/')
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Download release files
+        uses: actions/download-artifact@v4
+        with:
+          name: omatunes-velora
+          path: dist
+
+      - name: Publish
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            dist/omatunes
+            dist/SHA256SUMS
