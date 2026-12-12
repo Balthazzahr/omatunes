@@ -16,6 +16,9 @@ use crate::library::models::Track;
 use crate::library::{load_cover, scan_folder};
 use crate::ui::{theme, views};
 
+/// Интервал опроса темы Omarchy. 250 мс дают live-переключение меньше секунды.
+const THEME_POLL: Duration = Duration::from_millis(250);
+
 pub const MIN_SIDEBAR_WIDTH: f32 = 180.0;
 pub const MAX_SIDEBAR_WIDTH: f32 = 400.0;
 
@@ -7461,7 +7464,7 @@ pub fn sort_tracks(tracks: &mut [Track], group_by: crate::db::GroupBy, sort_colu
     fn subscription(&self) -> Subscription<Message> {
         let mut base_subs = vec![
             iced::time::every(Duration::from_millis(100)).map(|_| Message::PollAudio),
-            iced::time::every(Duration::from_secs(3)).map(|_| Message::CheckTheme),
+            iced::time::every(THEME_POLL).map(|_| Message::CheckTheme),
             iced::time::every(Duration::from_secs(5)).map(|_| Message::FlushBuffers),
             iced::keyboard::on_key_press(|key, _mods| {
                 Some(Message::KeyPressed(key))
