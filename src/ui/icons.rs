@@ -1,5 +1,5 @@
 use std::collections::HashMap;
-use std::sync::{OnceLock, RwLock};
+use std::sync::{Mutex, OnceLock, RwLock};
 
 use iced::{Font, font::Weight};
 
@@ -233,6 +233,34 @@ pub fn get_award_image_bytes(period: &str, tier: &str) -> &'static [u8] {
         
         _ => include_bytes!("../../assets/award_daily_bronze.png"),
     }
+}
+
+/// Cached iced image handle for a static award badge.
+///
+/// `get_award_image_bytes` always returns one of the `include_bytes!` statics,
+/// so the slice pointer is a stable one-per-variant key. Building the handle
+/// once avoids copying the PNG into a fresh `Bytes` buffer on every redraw.
+pub fn award_handle(period: &str, tier: &str) -> iced::widget::image::Handle {
+    let bytes = get_award_image_bytes(period, tier);
+    static CACHE: OnceLock<Mutex<HashMap<usize, iced::widget::image::Handle>>> = OnceLock::new();
+    let cache = CACHE.get_or_init(|| Mutex::new(HashMap::new()));
+    let key = bytes.as_ptr() as usize;
+    let mut map = cache.lock().unwrap();
+    map.entry(key)
+        .or_insert_with(|| iced::widget::image::Handle::from_bytes(bytes.to_vec()))
+        .clone()
+}
+
+/// Cached iced image handle for the art-less placeholder.
+pub fn placeholder_handle() -> iced::widget::image::Handle {
+    static HANDLE: OnceLock<iced::widget::image::Handle> = OnceLock::new();
+    HANDLE
+        .get_or_init(|| {
+            iced::widget::image::Handle::from_bytes(
+                include_bytes!("../../assets/OmaTUNES NOTE.png").to_vec(),
+            )
+        })
+        .clone()
 }
 
 #[cfg(test)]

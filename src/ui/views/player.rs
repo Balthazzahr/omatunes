@@ -59,7 +59,7 @@ pub fn view(state: &AppState) -> Element<'_, Message> {
             if let Some(a) = crate::stats::get_highest_achievement("Artist", &track.artist) {
                 row![
                     Space::with_width(6),
-                    image(iced::widget::image::Handle::from_bytes(crate::ui::icons::get_award_image_bytes("All-Time", &a.tier).to_vec()))
+                    image(icons::award_handle("All-Time", &a.tier))
                         .width(Length::Fixed(14.0))
                         .height(Length::Fixed(14.0)),
                 ].into()
@@ -90,7 +90,7 @@ pub fn view(state: &AppState) -> Element<'_, Message> {
             if let Some(a) = crate::stats::get_highest_achievement("Album", &track.album) {
                 row![
                     Space::with_width(6),
-                    image(iced::widget::image::Handle::from_bytes(crate::ui::icons::get_award_image_bytes("All-Time", &a.tier).to_vec()))
+                    image(icons::award_handle("All-Time", &a.tier))
                         .width(Length::Fixed(14.0))
                         .height(Length::Fixed(14.0)),
                 ].into()
@@ -131,8 +131,7 @@ pub fn view(state: &AppState) -> Element<'_, Message> {
             .content_fit(iced::ContentFit::Cover)
             .into()
     } else {
-        let note_bytes = include_bytes!("../../../assets/OmaTUNES NOTE.png");
-        let handle = iced::widget::image::Handle::from_bytes(note_bytes.to_vec());
+        let handle = icons::placeholder_handle();
         container(
             image(handle)
                 .width(cover_size as u16)
@@ -1416,8 +1415,7 @@ fn achievements_tab_view(state: &crate::app::AppState) -> Element<'_, Message> {
                     let handle = if let Some(data) = cover_data {
                         iced::widget::image::Handle::from_bytes(data)
                     } else {
-                        let note_bytes = include_bytes!("../../../assets/OmaTUNES NOTE.png");
-                        iced::widget::image::Handle::from_bytes(note_bytes.to_vec())
+                        icons::placeholder_handle()
                     };
                     cache.insert(cache_key, handle.clone());
                     handle

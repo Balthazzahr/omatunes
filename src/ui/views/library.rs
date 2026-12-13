@@ -210,7 +210,7 @@ fn folder_sidebar(state: &AppState) -> Element<'_, Message> {
                     if let Some(a) = crate::stats::get_highest_achievement("Artist", &artist) {
                         row![
                             Space::with_width(6),
-                            iced::widget::image(iced::widget::image::Handle::from_bytes(crate::ui::icons::get_award_image_bytes("All-Time", &a.tier).to_vec()))
+                            iced::widget::image(crate::ui::icons::award_handle("All-Time", &a.tier))
                                 .width(iced::Length::Fixed(12.0))
                                 .height(iced::Length::Fixed(12.0)),
                         ].into()
@@ -310,7 +310,7 @@ fn folder_sidebar(state: &AppState) -> Element<'_, Message> {
                     if let Some(a) = crate::stats::get_highest_achievement("Album", &album) {
                         row![
                             Space::with_width(6),
-                            iced::widget::image(iced::widget::image::Handle::from_bytes(crate::ui::icons::get_award_image_bytes("All-Time", &a.tier).to_vec()))
+                            iced::widget::image(crate::ui::icons::award_handle("All-Time", &a.tier))
                                 .width(iced::Length::Fixed(12.0))
                                 .height(iced::Length::Fixed(12.0)),
                         ].into()
@@ -410,7 +410,7 @@ fn folder_sidebar(state: &AppState) -> Element<'_, Message> {
                     if let Some(a) = crate::stats::get_highest_achievement("Genre", &genre) {
                         row![
                             Space::with_width(6),
-                            iced::widget::image(iced::widget::image::Handle::from_bytes(crate::ui::icons::get_award_image_bytes("All-Time", &a.tier).to_vec()))
+                            iced::widget::image(crate::ui::icons::award_handle("All-Time", &a.tier))
                                 .width(iced::Length::Fixed(12.0))
                                 .height(iced::Length::Fixed(12.0)),
                         ].into()
