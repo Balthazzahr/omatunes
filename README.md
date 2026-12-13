@@ -70,6 +70,8 @@ mkdir -p ~/.local/bin
 cp target/release/omatunes ~/.local/bin/omatunes
 ```
 
+To check which version is installed, run `omatunes --version`; `omatunes --help` lists the options. Both print and exit without opening the player.
+
 ### 2. Install the Waybar module (optional)
 
 If you want the Waybar integration — playback controls, track info, and listening stats right in your bar — copy the scripts over and make them executable:
