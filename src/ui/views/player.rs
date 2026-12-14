@@ -123,7 +123,7 @@ pub fn view(state: &AppState) -> Element<'_, Message> {
     // Cover art scales with player height resize split
     let cover_size = state.player_height - 32.0;
 
-    // Album cover (Click returns to active source)
+    // Album cover (Click opens the enlarged cover viewer)
     let cover_art: Element<Message> = if let Some(handle) = state.get_display_cover() {
         image(handle)
             .width(cover_size as u16)
@@ -147,7 +147,7 @@ pub fn view(state: &AppState) -> Element<'_, Message> {
     };
 
     let cover = button(cover_art)
-        .on_press(Message::ReturnToActiveSource)
+        .on_press(Message::OpenCoverViewer)
         .style(iced::widget::button::text)
         .padding(0);
 

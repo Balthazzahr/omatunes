@@ -242,13 +242,14 @@ pub enum Message {
     SidebarSearchChanged(String),
     OpenShortcuts,
     CloseShortcuts,
+    OpenCoverViewer,
+    CloseCoverViewer,
     KeyPressed(iced::keyboard::Key),
 
     DoubleClickTrack(Track),
     DoubleClickArtist(String),
     DoubleClickAlbum(String),
     DoubleClickPlaylist(String),
-    ReturnToActiveSource,
     FocusSongName,
     FocusArtistName,
     FocusAlbumName,
@@ -635,6 +636,8 @@ pub struct AppState {
     pub group_by_state: GroupByControlState,
     pub sidebar_search: String,
     pub show_shortcuts: bool,
+    /// Full-resolution cover shown in the enlarged cover viewer, if open.
+    pub cover_viewer: Option<iced::widget::image::Handle>,
 
     pub last_click_track: Option<(i64, std::time::Instant)>,
     pub last_click_artist: Option<(String, std::time::Instant)>,
@@ -1052,6 +1055,7 @@ impl AppState {
             },
             sidebar_search: String::new(),
             show_shortcuts: false,
+            cover_viewer: None,
             last_click_track: None,
             last_click_artist: None,
             last_click_album: None,
@@ -4463,6 +4467,23 @@ pub fn sort_tracks(tracks: &mut [Track], group_by: crate::db::GroupBy, sort_colu
                 self.show_shortcuts = false;
                 Task::none()
             }
+            Message::OpenCoverViewer => {
+                let is_playing_or_paused = !matches!(self.playback_state, PlaybackState::Stopped);
+                let display_track = if is_playing_or_paused {
+                    self.current_track.as_ref()
+                } else {
+                    self.selected_track.as_ref()
+                };
+                self.cover_viewer = display_track
+                    .and_then(|t| crate::library::scanner::load_cover_full(&t.path))
+                    .map(iced::widget::image::Handle::from_bytes)
+                    .or_else(|| self.get_display_cover());
+                Task::none()
+            }
+            Message::CloseCoverViewer => {
+                self.cover_viewer = None;
+                Task::none()
+            }
 
             Message::KeyPressed(key) => {
                 use iced::keyboard::Key;
@@ -4489,7 +4510,9 @@ pub fn sort_tracks(tracks: &mut [Track], group_by: crate::db::GroupBy, sort_colu
                         }
                     }
                     Key::Named(Named::Escape) => {
-                        if self.show_period_breakdown.is_some() {
+                        if self.cover_viewer.is_some() {
+                            return Task::done(Message::CloseCoverViewer);
+                        } else if self.show_period_breakdown.is_some() {
                             return Task::done(Message::ClosePeriodBreakdown);
                         } else if has_shortcuts {
                             return Task::done(Message::CloseShortcuts);
@@ -4737,31 +4760,6 @@ pub fn sort_tracks(tracks: &mut [Track], group_by: crate::db::GroupBy, sort_colu
                     self.maybe_shuffle_queue(None);
                     let play_first = self.queue.first().cloned().unwrap();
                     self.play_track_internal(play_first)
-                } else {
-                    Task::none()
-                }
-            }
-
-            Message::ReturnToActiveSource => {
-                if let Some(current) = self.current_track.clone() {
-                    // Try to restore the album or playlist view mode context
-                    self.selected_playlist = None;
-                    self.selected_folder = None;
-                    self.selected_artist = None;
-                    self.selected_album = Some(current.album.clone());
-                    self.view_mode = ViewMode::Albums;
-                    self.search_query.clear();
-                    self.update_filtered_tracks();
-                    self.selected_track = Some(current.clone());
-                    if let Some(y) = self.calculate_scroll_offset(current.id) {
-                        let target_y = (y - 120.0).max(0.0);
-                        iced::widget::scrollable::scroll_to(
-                            iced::widget::scrollable::Id::new("tracklist_scroll"),
-                            iced::widget::scrollable::AbsoluteOffset { x: 0.0, y: target_y }
-                        )
-                    } else {
-                        Task::none()
-                    }
                 } else {
                     Task::none()
                 }
@@ -7119,6 +7117,31 @@ pub fn sort_tracks(tracks: &mut [Track], group_by: crate::db::GroupBy, sort_colu
                 .padding(iced::Padding { top: 0.0, right: 0.0, bottom: 24.0, left: 0.0 });
 
             view_stack = view_stack.push(scanning_overlay);
+        }
+
+        if let Some(ref handle) = self.cover_viewer {
+            let cover = iced::widget::image(handle.clone())
+                .width(Length::Fill)
+                .height(Length::Fill)
+                .content_fit(iced::ContentFit::Contain);
+
+            let backdrop = container(cover)
+                .width(Length::Fill)
+                .height(Length::Fill)
+                .padding(40)
+                .center_x(Length::Fill)
+                .center_y(Length::Fill)
+                .style(|_| iced::widget::container::Style {
+                    background: Some(iced::Background::Color(iced::Color::from_rgba(0.0, 0.0, 0.0, 0.75))),
+                    ..Default::default()
+                });
+
+            view_stack = view_stack.push(iced::widget::opaque(
+                mouse_area(backdrop)
+                    .on_press(Message::CloseCoverViewer)
+                    .on_right_press(Message::CloseCoverViewer)
+                    .interaction(iced::mouse::Interaction::Pointer),
+            ));
         }
 
         view_stack.into()

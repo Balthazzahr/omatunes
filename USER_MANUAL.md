@@ -42,7 +42,7 @@ The player sits across the top of the window and handles everything about what's
 
 **Add to Playlist button** — next to the Like heart, this button opens the [Song Menu](#the-song-menu) for whatever's currently playing, so you can add it to a playlist, create a new playlist from it, or remove it from the playlist you're viewing — all without leaving the player.
 
-**Album art** — pulled from the track's embedded artwork first, falling back to a `cover.jpg`/`folder.png` sitting next to the file if there's no embedded art, and finally to a simple placeholder if neither exists. Click the artwork to jump back to the currently playing track's view.
+**Album art** — pulled from the track's embedded artwork first, falling back to a `cover.jpg`/`folder.png` sitting next to the file if there's no embedded art, and finally to a simple placeholder if neither exists. Click the artwork to open it full-size over the window; click anywhere or press Esc to close it. Click the song title to jump back to the currently playing track.
 
 When nothing's loaded yet, the timeline just sits empty and the Like button disappears — hit play or double-click any track to get going.
 

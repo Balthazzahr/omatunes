@@ -173,6 +173,12 @@ pub fn downscale_cover(raw_bytes: &[u8], max_dim: u32) -> Vec<u8> {
 
 /// Load cover art for a track: embedded tag first, then cover.jpg in the folder.
 pub fn load_cover(path: &Path) -> Option<Vec<u8>> {
+    let raw = load_cover_full(path)?;
+    Some(downscale_cover(&raw, 512))
+}
+
+/// Load cover art at its original resolution, for the enlarged cover viewer.
+pub fn load_cover_full(path: &Path) -> Option<Vec<u8>> {
     let tagged = Probe::open(path).ok()?.read().ok()?;
     let embedded = tagged.primary_tag().and_then(|t| {
         t.pictures().iter().find(|p| {
@@ -183,8 +189,7 @@ pub fn load_cover(path: &Path) -> Option<Vec<u8>> {
         })
         .map(|p| p.data().to_vec())
     });
-    let raw = embedded.or_else(|| cover_from_folder(path))?;
-    Some(downscale_cover(&raw, 512))
+    embedded.or_else(|| cover_from_folder(path))
 }
 
 // ── Internal ───────────────────────────────────────────────────────────────────
@@ -397,6 +402,63 @@ pub fn write_tags(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Writes a silent WAV with a `dim`x`dim` noise PNG embedded as its front cover.
+    fn write_wav_with_cover(path: &Path, dim: u32) {
+        let samples: u32 = 4410;
+        let data_len = samples * 2;
+        let mut wav = Vec::new();
+        wav.extend_from_slice(b"RIFF");
+        wav.extend_from_slice(&(36 + data_len).to_le_bytes());
+        wav.extend_from_slice(b"WAVEfmt ");
+        wav.extend_from_slice(&16u32.to_le_bytes());
+        wav.extend_from_slice(&1u16.to_le_bytes()); // PCM
+        wav.extend_from_slice(&1u16.to_le_bytes()); // mono
+        wav.extend_from_slice(&44_100u32.to_le_bytes());
+        wav.extend_from_slice(&88_200u32.to_le_bytes());
+        wav.extend_from_slice(&2u16.to_le_bytes());
+        wav.extend_from_slice(&16u16.to_le_bytes());
+        wav.extend_from_slice(b"data");
+        wav.extend_from_slice(&data_len.to_le_bytes());
+        wav.resize(wav.len() + data_len as usize, 0);
+        std::fs::write(path, wav).unwrap();
+
+        // Noise keeps the PNG well above downscale_cover's 100 KB pass-through limit.
+        let mut seed: u32 = 0x1234_5678;
+        let img = image::RgbImage::from_fn(dim, dim, |_, _| {
+            seed ^= seed << 13;
+            seed ^= seed >> 17;
+            seed ^= seed << 5;
+            let [r, g, b, _] = seed.to_le_bytes();
+            image::Rgb([r, g, b])
+        });
+        let mut png = std::io::Cursor::new(Vec::new());
+        img.write_to(&mut png, image::ImageFormat::Png).unwrap();
+
+        let mut tag = Tag::new(lofty::tag::TagType::Id3v2);
+        tag.push_picture(lofty::picture::Picture::new_unchecked(
+            lofty::picture::PictureType::CoverFront,
+            Some(lofty::picture::MimeType::Png),
+            None,
+            png.into_inner(),
+        ));
+        tag.save_to_path(path, WriteOptions::default()).unwrap();
+    }
+
+    #[test]
+    fn load_cover_full_keeps_original_resolution() {
+        let dir = std::env::temp_dir().join(format!("omatunes-cover-test-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let track = dir.join("track.wav");
+        write_wav_with_cover(&track, 1200);
+
+        let full = image::load_from_memory(&load_cover_full(&track).unwrap()).unwrap();
+        let thumb = image::load_from_memory(&load_cover(&track).unwrap()).unwrap();
+        std::fs::remove_dir_all(&dir).unwrap();
+
+        assert_eq!((full.width(), full.height()), (1200, 1200));
+        assert_eq!((thumb.width(), thumb.height()), (512, 512));
+    }
 
     #[test]
     fn test_scan_media_dir() {
