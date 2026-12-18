@@ -39,7 +39,7 @@ pub fn view(state: &AppState) -> Element<'_, Message> {
             text(title_text.clone())
                 .color(title_style)
                 .size(24)
-                .font(icons::ui_font_for_bold(&title_text))
+                .font(icons::ui_font_for_bold(&title_text)).shaping(iced::widget::text::Shaping::Advanced)
         )
         .on_press(Message::FocusSongName)
         .style(iced::widget::button::text)
@@ -49,7 +49,7 @@ pub fn view(state: &AppState) -> Element<'_, Message> {
             text(&track.artist)
                 .color(theme::subtext())
                 .size(16)
-                .font(icons::ui_font_for(&track.artist))
+                .font(icons::ui_font_for(&track.artist)).shaping(iced::widget::text::Shaping::Advanced)
         )
         .on_press(Message::FocusArtistName)
         .style(iced::widget::button::text)
@@ -80,7 +80,7 @@ pub fn view(state: &AppState) -> Element<'_, Message> {
             text(album_label.clone())
                 .color(theme::subtext())
                 .size(16)
-                .font(icons::ui_font_for(&album_label))
+                .font(icons::ui_font_for(&album_label)).shaping(iced::widget::text::Shaping::Advanced)
         )
         .on_press(Message::FocusAlbumName)
         .style(iced::widget::button::text)
@@ -530,7 +530,7 @@ pub fn right_panel(state: &AppState) -> Option<Element<'_, Message>> {
                                          icons::ui_font_for_bold(&sub_line)
                                      } else {
                                          icons::ui_font_for(&sub_line)
-                                     })
+                                     }).shaping(iced::widget::text::Shaping::Advanced)
                                      .width(Length::Fill)
                                      .align_x(iced::alignment::Horizontal::Center);
                                  text_col = text_col.push(txt);
@@ -590,7 +590,7 @@ pub fn right_panel(state: &AppState) -> Option<Element<'_, Message>> {
                                 text(track.lyrics.clone())
                                     .color(theme::text())
                                     .size(17)
-                                    .font(icons::ui_font_for(&track.lyrics))
+                                    .font(icons::ui_font_for(&track.lyrics)).shaping(iced::widget::text::Shaping::Advanced)
                             )
                             .width(Length::Fill)
                             .padding(12)
@@ -990,7 +990,7 @@ pub fn period_breakdown_view(state: &crate::app::AppState) -> Element<'_, Messag
                             .color(name_color),
                         Space::with_width(4),
                         text(display_name.clone())
-                            .font(crate::ui::icons::ui_font_for(&display_name))
+                            .font(crate::ui::icons::ui_font_for(&display_name)).shaping(iced::widget::text::Shaping::Advanced)
                             .size(text_size)
                             .color(name_color)
                             .width(Length::Fill),
@@ -1360,7 +1360,7 @@ fn achievements_tab_view(state: &crate::app::AppState) -> Element<'_, Message> {
         for sug in suggestions {
             let sug_clone = sug.clone();
             sug_row = sug_row.push(
-                button(text(sug.clone()).font(crate::ui::icons::ui_font_for(&sug)).size(11))
+                button(text(sug.clone()).font(crate::ui::icons::ui_font_for(&sug)).shaping(iced::widget::text::Shaping::Advanced).size(11))
                     .on_press(Message::AchievementsSearchChanged(sug_clone))
                     .padding([2, 8])
                     .style(move |_, status| {
@@ -1626,7 +1626,7 @@ fn achievements_tab_view(state: &crate::app::AppState) -> Element<'_, Message> {
 
             let right_col = column![
                 text(item.name.clone())
-                    .font(crate::ui::icons::ui_font_for_bold(&item.name))
+                    .font(crate::ui::icons::ui_font_for_bold(&item.name)).shaping(iced::widget::text::Shaping::Advanced)
                     .size(20)
                     .color(title_color)
                     .align_x(iced::alignment::Horizontal::Center)
@@ -1814,12 +1814,12 @@ pub fn song_breakdown_view(
             Space::with_width(6),
             column![
                 text(item.title.clone())
-                    .font(crate::ui::icons::ui_font_for(&item.title))
+                    .font(crate::ui::icons::ui_font_for(&item.title)).shaping(iced::widget::text::Shaping::Advanced)
                     .size(text_size)
                     .color(name_color)
                     .width(Length::Fill),
                 text(subtitle.clone())
-                    .font(crate::ui::icons::ui_font_for(&subtitle))
+                    .font(crate::ui::icons::ui_font_for(&subtitle)).shaping(iced::widget::text::Shaping::Advanced)
                     .size(small_size)
                     .color(theme::subtext())
                     .width(Length::Fill),
@@ -1901,7 +1901,7 @@ pub fn song_breakdown_view(
             back_btn(Message::CloseBreakdownSongView),
             Space::with_width(12),
             text(format!("{} \u{2014} Song Breakdown", name))
-                .font(crate::ui::icons::ui_font_for_bold(name))
+                .font(crate::ui::icons::ui_font_for_bold(name)).shaping(iced::widget::text::Shaping::Advanced)
                 .size(20)
                 .color(theme::accent()),
             Space::with_width(Length::Fill),
