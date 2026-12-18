@@ -230,7 +230,7 @@ fn folder_sidebar(state: &AppState) -> Element<'_, Message> {
                     text(artist.clone())
                         .color(label_color)
                         .size(13)
-                        .font(crate::ui::icons::ui_font_for(&artist)),
+                        .font(crate::ui::icons::ui_font_for(&artist)).shaping(iced::widget::text::Shaping::Advanced),
                 ].align_y(Alignment::Center);
 
                 label_row = label_row.push(badge_el);
@@ -330,7 +330,7 @@ fn folder_sidebar(state: &AppState) -> Element<'_, Message> {
                     text(album.clone())
                         .color(label_color)
                         .size(13)
-                        .font(crate::ui::icons::ui_font_for(&album)),
+                        .font(crate::ui::icons::ui_font_for(&album)).shaping(iced::widget::text::Shaping::Advanced),
                 ].align_y(Alignment::Center);
 
                 label_row = label_row.push(badge_el);
@@ -430,7 +430,7 @@ fn folder_sidebar(state: &AppState) -> Element<'_, Message> {
                     text(genre.clone())
                         .color(label_color)
                         .size(13)
-                        .font(crate::ui::icons::ui_font_for(&genre)),
+                        .font(crate::ui::icons::ui_font_for(&genre)).shaping(iced::widget::text::Shaping::Advanced),
                 ].align_y(Alignment::Center);
 
                 label_row = label_row.push(badge_el);
@@ -509,7 +509,7 @@ fn folder_sidebar(state: &AppState) -> Element<'_, Message> {
                 crate::ui::icons::ui_font_for_bold(&name)
             } else {
                 crate::ui::icons::ui_font_for(&name)
-            })
+            }).shaping(iced::widget::text::Shaping::Advanced)
             .size(14);
 
         let label_container = container(label_text)
@@ -591,7 +591,7 @@ fn folder_sidebar(state: &AppState) -> Element<'_, Message> {
 
         let label_text = text(name.clone())
             .color(if is_selected { theme::accent() } else { theme::text() })
-            .font(crate::ui::icons::ui_font_for(&name))
+            .font(crate::ui::icons::ui_font_for(&name)).shaping(iced::widget::text::Shaping::Advanced)
             .size(14);
 
         let label_container = container(label_text)
@@ -1196,7 +1196,7 @@ fn track_list_view(state: &AppState) -> Element<'_, Message> {
                                 theme::text()
                             })
                             .size(13)
-                            .font(crate::ui::icons::ui_font_for_bold(&display_name))
+                            .font(crate::ui::icons::ui_font_for_bold(&display_name)).shaping(iced::widget::text::Shaping::Advanced)
                     )
                     .on_press(Message::ToggleAlbumPlayPause(group_name.clone()))
                     .style(iced::widget::button::text)
@@ -1207,7 +1207,7 @@ fn track_list_view(state: &AppState) -> Element<'_, Message> {
                         text(display_name.clone())
                             .color(theme::text())
                             .size(13)
-                            .font(crate::ui::icons::ui_font_for_bold(&display_name))
+                            .font(crate::ui::icons::ui_font_for_bold(&display_name)).shaping(iced::widget::text::Shaping::Advanced)
                     )
                     .padding(0)
                     .into()
@@ -1968,7 +1968,7 @@ fn render_track_row(
                     .color(row_color)
                     .size(14)
                     .width(width)
-                    .font(crate::ui::icons::ui_font_for(&track.title))
+                    .font(crate::ui::icons::ui_font_for(&track.title)).shaping(iced::widget::text::Shaping::Advanced)
                     .into()
             }
             crate::db::TableColumn::Artist => {
@@ -1976,7 +1976,7 @@ fn render_track_row(
                     .color(theme::subtext())
                     .size(13)
                     .width(width)
-                    .font(crate::ui::icons::ui_font_for(&track.artist))
+                    .font(crate::ui::icons::ui_font_for(&track.artist)).shaping(iced::widget::text::Shaping::Advanced)
                     .into()
             }
             crate::db::TableColumn::Album => {
@@ -1984,7 +1984,7 @@ fn render_track_row(
                     .color(theme::subtext())
                     .size(13)
                     .width(width)
-                    .font(crate::ui::icons::ui_font_for(&track.album))
+                    .font(crate::ui::icons::ui_font_for(&track.album)).shaping(iced::widget::text::Shaping::Advanced)
                     .into()
             }
             crate::db::TableColumn::Genre => {
@@ -1994,7 +1994,7 @@ fn render_track_row(
                     .size(13)
                     .width(width)
                     .wrapping(text::Wrapping::None)
-                    .font(crate::ui::icons::ui_font_for(&genres))
+                    .font(crate::ui::icons::ui_font_for(&genres)).shaping(iced::widget::text::Shaping::Advanced)
                     .into()
             }
             crate::db::TableColumn::Year => {

@@ -358,8 +358,8 @@ pub fn view<'a>(
                 };
                 let ghost_box = container(
                     row![
-                        text(genre_val.clone()).font(crate::ui::icons::ui_font_for(genre_val)).size(14).color(iced::Color::TRANSPARENT),
-                        text(ghost_suffix.clone()).font(crate::ui::icons::ui_font_for(&ghost_suffix)).size(14).color(theme::overlay0()),
+                        text(genre_val.clone()).font(crate::ui::icons::ui_font_for(genre_val)).shaping(iced::widget::text::Shaping::Advanced).size(14).color(iced::Color::TRANSPARENT),
+                        text(ghost_suffix.clone()).font(crate::ui::icons::ui_font_for(&ghost_suffix)).shaping(iced::widget::text::Shaping::Advanced).size(14).color(theme::overlay0()),
                     ].align_y(Alignment::Center)
                 )
                 .padding(8)
@@ -505,7 +505,7 @@ pub fn view<'a>(
                     Space::with_width(24),
                     text(format!("{} ({})", title, duration_str))
                         .size(13)
-                        .font(crate::ui::icons::ui_font_for_bold(&title))
+                        .font(crate::ui::icons::ui_font_for_bold(&title)).shaping(iced::widget::text::Shaping::Advanced)
                         .color(theme::accent())
                 ]
             ).push(Space::with_height(6));
