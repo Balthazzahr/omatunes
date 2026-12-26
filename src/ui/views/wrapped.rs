@@ -2330,6 +2330,7 @@ pub fn view(state: &AppState) -> Element<'_, Message> {
             text(soundtrack_text.clone())
                 .size(12)
                 .font(icons::ui_font_for_bold(&soundtrack_text))
+                .shaping(icons::shaping_for(&soundtrack_text))
                 .color(if wrapped.soundtrack_enabled {
                     theme::accent()
                 } else {
@@ -3088,6 +3089,7 @@ fn slide_genre_universe(wrapped: &WrappedState, progress: f32) -> Element<'_, Me
                     text(&g.name)
                         .size(15)
                         .font(icons::ui_font_for_bold(&g.name))
+                        .shaping(icons::shaping_for(&g.name))
                         .color(theme::text())
                         .width(Length::Fill),
                     text(format!("{:.1}%  ·  {}", g.share_pct, format_duration_hm(g.minutes)))
@@ -3178,6 +3180,9 @@ fn slide_genre_deep_dive(wrapped: &WrappedState) -> Element<'_, Message> {
                             .font(icons::ui_font_for_bold(
                                 gd.top_genre_top_artist.as_deref().unwrap_or("")
                             ))
+                            .shaping(icons::shaping_for(
+                                gd.top_genre_top_artist.as_deref().unwrap_or("")
+                            ))
                             .color(theme::text()),
                     ]
                     .spacing(0),
@@ -3204,6 +3209,9 @@ fn slide_genre_deep_dive(wrapped: &WrappedState) -> Element<'_, Message> {
                         text(gd.top_genre_top_track.as_deref().unwrap_or("—"))
                             .size(17)
                             .font(icons::ui_font_for_bold(
+                                gd.top_genre_top_track.as_deref().unwrap_or("")
+                            ))
+                            .shaping(icons::shaping_for(
                                 gd.top_genre_top_track.as_deref().unwrap_or("")
                             ))
                             .color(theme::text()),
@@ -3509,6 +3517,9 @@ fn slide_time_machine_decades(wrapped: &WrappedState, progress: f32) -> Element<
             .font(icons::ui_font_for_bold(
                 s.oldest_track.as_ref().map(|(t, _, _)| t.as_str()).unwrap_or("")
             ))
+            .shaping(icons::shaping_for(
+                s.oldest_track.as_ref().map(|(t, _, _)| t.as_str()).unwrap_or("")
+            ))
             .color(theme::text()),
         ]
         .spacing(0),
@@ -3537,6 +3548,9 @@ fn slide_time_machine_decades(wrapped: &WrappedState, progress: f32) -> Element<
             )
             .size(14)
             .font(icons::ui_font_for_bold(
+                s.newest_track.as_ref().map(|(t, _, _)| t.as_str()).unwrap_or("")
+            ))
+            .shaping(icons::shaping_for(
                 s.newest_track.as_ref().map(|(t, _, _)| t.as_str()).unwrap_or("")
             ))
             .color(theme::text()),
@@ -3594,6 +3608,7 @@ fn slide_time_machine_decades(wrapped: &WrappedState, progress: f32) -> Element<
                     text(&sea.top_artist)
                         .size(13)
                         .font(icons::ui_font_for_bold(&sea.top_artist))
+                        .shaping(icons::shaping_for(&sea.top_artist))
                         .color(theme::text()),
                     text(&sea.top_genre)
                         .size(11)
@@ -4285,11 +4300,13 @@ fn slide_songs_countdown(wrapped: &WrappedState, viz_bands: [f32; 36]) -> Elemen
         text(&tr.title)
             .size(if rank == 1 { 32 } else { 28 })
             .font(icons::ui_font_for_bold(&tr.title))
+            .shaping(icons::shaping_for(&tr.title))
             .color(theme::text()),
         Space::with_height(4),
         text(format!("{}  ·  {}", tr.artist, tr.album))
             .size(15)
             .font(icons::ui_font_for(&tr.artist))
+            .shaping(icons::shaping_for(&tr.artist))
             .color(theme::subtext()),
         Space::with_height(14),
         row![
@@ -4311,6 +4328,7 @@ fn slide_songs_countdown(wrapped: &WrappedState, viz_bands: [f32; 36]) -> Elemen
             text(format!("Now playing: {}", tr.title))
                 .size(12)
                 .font(icons::ui_font_for_bold(&tr.title))
+                .shaping(icons::shaping_for(&tr.title))
                 .color(theme::green()),
         ]
         .align_y(Alignment::Center),
@@ -4405,10 +4423,12 @@ fn slide_top_5_tracks(wrapped: &WrappedState, progress: f32) -> Element<'_, Mess
                     text(&tr.title)
                         .size(16)
                         .font(icons::ui_font_for_bold(&tr.title))
+                        .shaping(icons::shaping_for(&tr.title))
                         .color(theme::text()),
                     text(format!("{}  ·  {}", tr.artist, tr.album))
                         .size(12)
                         .font(icons::ui_font_for(&tr.artist))
+                        .shaping(icons::shaping_for(&tr.artist))
                         .color(theme::subtext()),
                 ]
                 .spacing(3)
@@ -4567,11 +4587,13 @@ fn slide_albums_countdown(
         text(&al.name)
             .size(if rank == 1 { 30 } else { 26 })
             .font(icons::ui_font_for_bold(&al.name))
+            .shaping(icons::shaping_for(&al.name))
             .color(theme::text()),
         Space::with_height(4),
         text(&al.artist)
             .size(16)
             .font(icons::ui_font_for(&al.artist))
+            .shaping(icons::shaping_for(&al.artist))
             .color(theme::subtext()),
         Space::with_height(14),
         row![
@@ -4590,6 +4612,7 @@ fn slide_albums_countdown(
             text(format!("Now playing: {song_playing}"))
                 .size(12)
                 .font(icons::ui_font_for_bold(song_playing))
+                .shaping(icons::shaping_for(song_playing))
                 .color(theme::green()),
         ]
         .align_y(Alignment::Center),
@@ -4671,12 +4694,14 @@ fn slide_top_albums(wrapped: &WrappedState) -> Element<'_, Message> {
             text(&al1.name)
                 .size(20)
                 .font(icons::ui_font_for_bold(&al1.name))
+                .shaping(icons::shaping_for(&al1.name))
                 .color(theme::text())
                 .align_x(iced::alignment::Horizontal::Center),
             Space::with_height(4),
             text(&al1.artist)
                 .size(14)
                 .font(icons::ui_font_for(&al1.artist))
+                .shaping(icons::shaping_for(&al1.artist))
                 .color(theme::subtext()),
             Space::with_height(8),
             text(format!(
@@ -4732,10 +4757,12 @@ fn slide_top_albums(wrapped: &WrappedState) -> Element<'_, Message> {
                     text(&al.name)
                         .size(15)
                         .font(icons::ui_font_for_bold(&al.name))
+                        .shaping(icons::shaping_for(&al.name))
                         .color(theme::text()),
                     text(&al.artist)
                         .size(12)
                         .font(icons::ui_font_for(&al.artist))
+                        .shaping(icons::shaping_for(&al.artist))
                         .color(theme::subtext()),
                     Space::with_height(3),
                     text(format!(
@@ -4880,6 +4907,7 @@ fn slide_artists_countdown(wrapped: &WrappedState, viz_bands: [f32; 36]) -> Elem
     let mut name_row = row![text(&a.name)
         .size(if rank == 1 { 34 } else { 28 })
         .font(icons::ui_font_for_bold(&a.name))
+        .shaping(icons::shaping_for(&a.name))
         .color(theme::text())]
     .align_y(Alignment::Center);
 
@@ -4929,6 +4957,7 @@ fn slide_artists_countdown(wrapped: &WrappedState, viz_bands: [f32; 36]) -> Elem
             text(format!("Now playing: {song_playing}"))
                 .size(12)
                 .font(icons::ui_font_for_bold(song_playing))
+                .shaping(icons::shaping_for(song_playing))
                 .color(theme::green()),
         ]
         .align_y(Alignment::Center),
@@ -5033,6 +5062,7 @@ fn slide_top_5_artists(wrapped: &WrappedState, progress: f32) -> Element<'_, Mes
                     text(&a.name)
                         .size(16)
                         .font(icons::ui_font_for_bold(&a.name))
+                        .shaping(icons::shaping_for(&a.name))
                         .color(theme::text()),
                     Space::with_width(8),
                     text(format!("({:.1}%)", a.share_pct))
@@ -5045,6 +5075,7 @@ fn slide_top_5_artists(wrapped: &WrappedState, progress: f32) -> Element<'_, Mes
                 text(top_song_sub.clone())
                     .size(12)
                     .font(icons::ui_font_for(&top_song_sub))
+                    .shaping(icons::shaping_for(&top_song_sub))
                     .color(theme::subtext()),
             ]
             .width(Length::Fill),
@@ -5373,6 +5404,7 @@ fn slide_archetype_and_trophies(
                             text(&tr.entity_name)
                                 .size(13)
                                 .font(icons::ui_font_for_bold(&tr.entity_name))
+                                .shaping(icons::shaping_for(&tr.entity_name))
                                 .color(theme::text()),
                             text(format!("{}  ·  {}", tr.entity_type, tr.tier))
                                 .size(10)
@@ -5565,10 +5597,12 @@ fn slide_finale_poster(wrapped: &WrappedState) -> Element<'_, Message> {
                 text(title.clone())
                     .size(15)
                     .font(icons::ui_font_for_bold(&title))
+                    .shaping(icons::shaping_for(&title))
                     .color(theme::text()),
                 text(subtitle.clone())
                     .size(12)
                     .font(icons::ui_font_for(&subtitle))
+                    .shaping(icons::shaping_for(&subtitle))
                     .color(theme::subtext()),
                 Space::with_height(2),
                 text(meta)
@@ -5742,6 +5776,7 @@ fn slide_finale_poster(wrapped: &WrappedState) -> Element<'_, Message> {
                 text(&a.name)
                     .size(13)
                     .font(icons::ui_font_for_bold(&a.name))
+                    .shaping(icons::shaping_for(&a.name))
                     .color(theme::text())
                     .width(Length::Fill),
                 text(format_duration_hm(a.minutes))
@@ -5773,6 +5808,7 @@ fn slide_finale_poster(wrapped: &WrappedState) -> Element<'_, Message> {
                 text(&t.title)
                     .size(13)
                     .font(icons::ui_font_for_bold(&t.title))
+                    .shaping(icons::shaping_for(&t.title))
                     .color(theme::text())
                     .width(Length::Fill),
                 text(format!("{}x", t.play_count))
@@ -6554,6 +6590,413 @@ impl canvas::Program<Message> for CountdownGiftCanvas {
     }
 }
 
+struct CountdownCalendarCanvas {
+    days_remaining: u32,
+}
+
+impl canvas::Program<Message> for CountdownCalendarCanvas {
+    type State = ();
+
+    fn draw(
+        &self,
+        _state: &(),
+        renderer: &iced::Renderer,
+        _theme: &iced::Theme,
+        bounds: Rectangle,
+        _cursor: iced::mouse::Cursor,
+    ) -> Vec<Geometry> {
+        let mut frame = Frame::new(renderer, bounds.size());
+        let w = bounds.width;
+        let h = bounds.height;
+        let d = self.days_remaining;
+
+        let gap = 18.0f32;
+        let card_w = ((w - 5.0 * gap - 8.0) / 6.0).clamp(84.0, 118.0);
+        let card_h = (card_w * 1.37).min((h - 20.0).max(110.0));
+        let total_w = 6.0 * card_w + 5.0 * gap;
+        let start_x = ((w - total_w) * 0.5).max(4.0);
+        let top_y = ((h - card_h) * 0.5 + 6.0).max(12.0);
+
+        let gold = Color::from_rgb(0.90, 0.78, 0.56);
+        let gold_bright = Color::from_rgb(0.98, 0.86, 0.52);
+        let accent = theme::accent();
+        let red_ink = theme::red();
+        let red_core = Color::from_rgb(
+            (red_ink.r * 0.78).clamp(0.0, 1.0),
+            (red_ink.g * 0.55).clamp(0.0, 1.0),
+            (red_ink.b * 0.62).clamp(0.0, 1.0),
+        );
+        let dark_ink = Color::from_rgb(0.14, 0.15, 0.20);
+        let surface = theme::surface0();
+        let base = theme::base();
+        let text_col = theme::text();
+        let subtext_col = theme::subtext();
+        let overlay_col = theme::overlay0();
+
+        let mix = |a: Color, b: Color, t: f32| Color::from_rgb(
+            a.r + (b.r - a.r) * t,
+            a.g + (b.g - a.g) * t,
+            a.b + (b.b - a.b) * t,
+        );
+
+        let pages: [(u32, &str, &str); 6] = [
+            (5, "DEC 27", "5 DAYS"),
+            (4, "DEC 28", "4 DAYS"),
+            (3, "DEC 29", "3 DAYS"),
+            (2, "DEC 30", "2 DAYS"),
+            (1, "DEC 31", "1 DAY"),
+            (0, "JAN 1", "UNWRAP!"),
+        ];
+
+        // Normalized [0..1] cubic Bezier strokes for organic hand-drawn marker X's per day
+        let marker_variants: [((f32, f32), (f32, f32), (f32, f32), (f32, f32), (f32, f32), (f32, f32), (f32, f32), (f32, f32)); 5] = [
+            // Day 5
+            ((0.15, 0.32), (0.36, 0.46), (0.61, 0.64), (0.86, 0.86), (0.85, 0.31), (0.66, 0.48), (0.39, 0.67), (0.14, 0.88)),
+            // Day 4
+            ((0.18, 0.30), (0.41, 0.47), (0.64, 0.67), (0.83, 0.89), (0.82, 0.33), (0.61, 0.49), (0.37, 0.65), (0.17, 0.85)),
+            // Day 3
+            ((0.14, 0.34), (0.38, 0.45), (0.62, 0.66), (0.85, 0.84), (0.84, 0.30), (0.65, 0.50), (0.40, 0.66), (0.16, 0.87)),
+            // Day 2
+            ((0.17, 0.31), (0.39, 0.49), (0.60, 0.64), (0.86, 0.87), (0.83, 0.32), (0.62, 0.47), (0.38, 0.68), (0.15, 0.85)),
+            // Day 1
+            ((0.15, 0.33), (0.37, 0.48), (0.63, 0.65), (0.84, 0.88), (0.86, 0.31), (0.64, 0.49), (0.36, 0.66), (0.16, 0.86)),
+        ];
+
+        let r = 9.0f32;
+        let fold = (card_w * 0.135).clamp(11.0, 16.0);
+        let header_h = (card_h * 0.225).clamp(28.0, 36.0);
+
+        let build_page_path = |x: f32, y: f32, pw: f32, ph: f32, rad: f32, fl: f32| {
+            Path::new(|b| {
+                b.move_to(Point::new(x + rad, y));
+                b.line_to(Point::new(x + pw - rad, y));
+                b.quadratic_curve_to(Point::new(x + pw, y), Point::new(x + pw, y + rad));
+                b.line_to(Point::new(x + pw, y + ph - fl));
+                b.line_to(Point::new(x + pw - fl, y + ph));
+                b.line_to(Point::new(x + rad, y + ph));
+                b.quadratic_curve_to(Point::new(x, y + ph), Point::new(x, y + ph - rad));
+                b.line_to(Point::new(x, y + rad));
+                b.quadratic_curve_to(Point::new(x, y), Point::new(x + rad, y));
+                b.close();
+            })
+        };
+
+        let build_header_path = |x: f32, y: f32, pw: f32, hh: f32, rad: f32| {
+            Path::new(|b| {
+                b.move_to(Point::new(x + rad, y));
+                b.line_to(Point::new(x + pw - rad, y));
+                b.quadratic_curve_to(Point::new(x + pw, y), Point::new(x + pw, y + rad));
+                b.line_to(Point::new(x + pw, y + hh));
+                b.line_to(Point::new(x, y + hh));
+                b.line_to(Point::new(x, y + rad));
+                b.quadratic_curve_to(Point::new(x, y), Point::new(x + rad, y));
+                b.close();
+            })
+        };
+
+        for (idx, &(step_day, date_label, default_sub)) in pages.iter().enumerate() {
+            let x = start_x + idx as f32 * (card_w + gap);
+            let y = top_y;
+            let is_current = step_day == d;
+            let is_passed = step_day > d;
+            let is_finale = step_day == 0;
+
+            let (body_fill, header_fill, header_txt_col, num_col, sub_col, border_col, border_w, fold_fill, ring_col) =
+                if is_current {
+                    let active_hdr = if is_finale { gold_bright } else { accent };
+                    let paper = Color::from_rgb(0.93, 0.96, 0.97);
+                    (
+                        paper,
+                        active_hdr,
+                        dark_ink,
+                        dark_ink,
+                        mix(active_hdr, dark_ink, 0.55),
+                        active_hdr,
+                        2.0f32,
+                        mix(paper, active_hdr, 0.25),
+                        text_col,
+                    )
+                } else if is_passed {
+                    let dimmed_body = mix(base, surface, 0.55);
+                    let dimmed_hdr = mix(surface, overlay_col, 0.22);
+                    (
+                        dimmed_body,
+                        dimmed_hdr,
+                        subtext_col,
+                        overlay_col,
+                        overlay_col,
+                        mix(surface, overlay_col, 0.35),
+                        1.1f32,
+                        mix(base, dark_ink, 0.35),
+                        overlay_col,
+                    )
+                } else if is_finale {
+                    let fin_body = mix(base, surface, 0.65);
+                    (
+                        fin_body,
+                        gold,
+                        dark_ink,
+                        gold,
+                        gold,
+                        theme::with_alpha(gold, 0.62),
+                        1.4f32,
+                        mix(base, dark_ink, 0.35),
+                        text_col,
+                    )
+                } else {
+                    let up_body = mix(base, surface, 0.85);
+                    let up_hdr = mix(surface, overlay_col, 0.34);
+                    (
+                        up_body,
+                        up_hdr,
+                        text_col,
+                        text_col,
+                        overlay_col,
+                        mix(surface, overlay_col, 0.45),
+                        1.1f32,
+                        mix(base, dark_ink, 0.30),
+                        subtext_col,
+                    )
+                };
+
+            // Subtle glow halo behind today's active page, or soft drop shadow on other pages
+            if is_current {
+                let glow_col = if is_finale { gold_bright } else { accent };
+                for &(pad, alpha) in &[(7.0f32, 0.10f32), (4.0, 0.18), (2.0, 0.26)] {
+                    let glow_path = build_page_path(
+                        x - pad,
+                        y - pad,
+                        card_w + pad * 2.0,
+                        card_h + pad * 2.0,
+                        r + pad * 0.5,
+                        fold + pad * 0.4,
+                    );
+                    frame.fill(&glow_path, theme::with_alpha(glow_col, alpha));
+                }
+            } else {
+                let shadow_path = build_page_path(x, y + 4.0, card_w, card_h, r, fold);
+                frame.fill(&shadow_path, Color::from_rgba(0.03, 0.04, 0.07, 0.38));
+            }
+
+            // Calendar page body
+            let page_path = build_page_path(x, y, card_w, card_h, r, fold);
+            frame.fill(&page_path, body_fill);
+
+            // Top colored header strip
+            let header_path = build_header_path(x, y, card_w, header_h, r);
+            frame.fill(&header_path, header_fill);
+
+            // Dashed tear-perforation line directly under header strip
+            let perf_y = y + header_h + 1.0;
+            let mut px = x + 6.0;
+            while px < x + card_w - 8.0 {
+                let seg = Path::line(Point::new(px, perf_y), Point::new((px + 3.0).min(x + card_w - 6.0), perf_y));
+                frame.stroke(
+                    &seg,
+                    Stroke::default()
+                        .with_color(Color::from_rgba(0.10, 0.11, 0.16, 0.30))
+                        .with_width(1.0),
+                );
+                px += 6.0;
+            }
+
+            // Dog-ear folded corner triangle
+            let dog_ear = Path::new(|b| {
+                b.move_to(Point::new(x + card_w - fold, y + card_h));
+                b.line_to(Point::new(x + card_w - fold, y + card_h - fold));
+                b.line_to(Point::new(x + card_w, y + card_h - fold));
+                b.close();
+            });
+            frame.fill(&dog_ear, fold_fill);
+            let crease = Path::new(|b| {
+                b.move_to(Point::new(x + card_w - fold, y + card_h));
+                b.line_to(Point::new(x + card_w - fold, y + card_h - fold));
+                b.line_to(Point::new(x + card_w, y + card_h - fold));
+            });
+            frame.stroke(
+                &crease,
+                Stroke::default()
+                    .with_color(theme::with_alpha(border_col, 0.72))
+                    .with_width(0.9),
+            );
+
+            // Crisp page border
+            frame.stroke(
+                &page_path,
+                Stroke::default().with_color(border_col).with_width(border_w),
+            );
+
+            // Dual binder punch holes + protruding metal spiral rings
+            let ring_inset = card_w * 0.24;
+            for &rx in &[x + ring_inset, x + card_w - ring_inset] {
+                let hole_y = y + 10.5;
+                frame.fill(
+                    &Path::circle(Point::new(rx, hole_y), 4.0),
+                    Color::from_rgba(0.10, 0.11, 0.16, 0.68),
+                );
+                let ring_w = 5.0;
+                let ring_h = 19.0;
+                let ring_x = rx - ring_w * 0.5;
+                let ring_y = y - 8.5;
+                let ring_r = 2.5;
+                let ring_path = Path::new(|b| {
+                    b.move_to(Point::new(ring_x + ring_r, ring_y));
+                    b.line_to(Point::new(ring_x + ring_w - ring_r, ring_y));
+                    b.quadratic_curve_to(Point::new(ring_x + ring_w, ring_y), Point::new(ring_x + ring_w, ring_y + ring_r));
+                    b.line_to(Point::new(ring_x + ring_w, ring_y + ring_h - ring_r));
+                    b.quadratic_curve_to(Point::new(ring_x + ring_w, ring_y + ring_h), Point::new(ring_x + ring_w - ring_r, ring_y + ring_h));
+                    b.line_to(Point::new(ring_x + ring_r, ring_y + ring_h));
+                    b.quadratic_curve_to(Point::new(ring_x, ring_y + ring_h), Point::new(ring_x, ring_y + ring_h - ring_r));
+                    b.line_to(Point::new(ring_x, ring_y + ring_r));
+                    b.quadratic_curve_to(Point::new(ring_x, ring_y), Point::new(ring_x + ring_r, ring_y));
+                    b.close();
+                });
+                frame.fill(&ring_path, ring_col);
+                frame.stroke(
+                    &ring_path,
+                    Stroke::default()
+                        .with_color(Color::from_rgba(0.10, 0.11, 0.16, 0.85))
+                        .with_width(1.0),
+                );
+            }
+
+            // Date label inside top header strip ("DEC 27" .. "JAN 1")
+            frame.fill_text(canvas::Text {
+                content: date_label.to_string(),
+                position: Point::new(x + card_w * 0.5, y + header_h - 10.5),
+                color: header_txt_col,
+                size: iced::Pixels(10.5),
+                font: icons::ui_font_bold(),
+                horizontal_alignment: iced::alignment::Horizontal::Center,
+                vertical_alignment: iced::alignment::Vertical::Center,
+                ..canvas::Text::default()
+            });
+
+            // Center artwork: crisp vector gold crown for JAN 1, bold countdown numeral for 5..1
+            let center_y = y + header_h + (card_h - header_h) * 0.44;
+            if is_finale {
+                let cw = (card_w * 0.37).clamp(32.0, 44.0);
+                let ch = cw * 0.68;
+                let cx = x + card_w * 0.5;
+                let top = center_y - ch * 0.55;
+                let left = cx - cw * 0.5;
+                let crown_fill = if is_current { dark_ink } else { gold };
+                let crown_accent = if is_current { gold_bright } else { Color::from_rgb(0.95, 0.84, 0.80) };
+
+                let crown_body = Path::new(|b| {
+                    b.move_to(Point::new(left + cw * 0.09, top + ch));
+                    b.line_to(Point::new(left, top + ch * 0.24));
+                    b.line_to(Point::new(left + cw * 0.30, top + ch * 0.58));
+                    b.line_to(Point::new(cx, top + ch * 0.08));
+                    b.line_to(Point::new(left + cw * 0.70, top + ch * 0.58));
+                    b.line_to(Point::new(left + cw, top + ch * 0.24));
+                    b.line_to(Point::new(left + cw * 0.91, top + ch));
+                    b.close();
+                });
+                frame.fill(&crown_body, crown_fill);
+                frame.stroke(
+                    &crown_body,
+                    Stroke::default()
+                        .with_color(if is_current { gold } else { Color::from_rgb(0.94, 0.62, 0.46) })
+                        .with_width(1.3),
+                );
+                // Crown base band
+                frame.fill_rectangle(
+                    Point::new(left + cw * 0.09, top + ch + 3.0),
+                    Size::new(cw * 0.82, 4.2),
+                    crown_fill,
+                );
+                // Three jewel tips
+                frame.fill(&Path::circle(Point::new(left, top + ch * 0.22), 2.5), crown_accent);
+                frame.fill(&Path::circle(Point::new(cx, top + ch * 0.06), 3.0), crown_accent);
+                frame.fill(&Path::circle(Point::new(left + cw, top + ch * 0.22), 2.5), crown_accent);
+            } else {
+                frame.fill_text(canvas::Text {
+                    content: step_day.to_string(),
+                    position: Point::new(x + card_w * 0.5, center_y),
+                    color: num_col,
+                    size: iced::Pixels((card_h * 0.33).clamp(38.0, 54.0)),
+                    font: icons::ui_font_bold(),
+                    horizontal_alignment: iced::alignment::Horizontal::Center,
+                    vertical_alignment: iced::alignment::Vertical::Center,
+                    ..canvas::Text::default()
+                });
+            }
+
+            // Bottom page caption ("DONE", "TODAY" pill, "2 DAYS", "UNWRAP!")
+            let sub_y = y + card_h - 19.0;
+            let sub_label = if is_current {
+                if is_finale { "IT'S HERE!" } else { "TODAY" }
+            } else if is_passed {
+                "DONE"
+            } else {
+                default_sub
+            };
+
+            if is_current {
+                let pill_w = if is_finale { 72.0 } else { 54.0 };
+                let pill_h = 17.0;
+                let pill_x = x + (card_w - pill_w) * 0.5;
+                let pill_y = sub_y - pill_h * 0.5;
+                let pill_bg = if is_finale {
+                    theme::with_alpha(gold, 0.32)
+                } else {
+                    theme::with_alpha(accent, 0.28)
+                };
+                frame.fill_rectangle(Point::new(pill_x, pill_y), Size::new(pill_w, pill_h), pill_bg);
+            }
+
+            frame.fill_text(canvas::Text {
+                content: sub_label.to_string(),
+                position: Point::new(x + card_w * 0.5, sub_y),
+                color: sub_col,
+                size: iced::Pixels(9.5),
+                font: icons::ui_font_bold(),
+                horizontal_alignment: iced::alignment::Horizontal::Center,
+                vertical_alignment: iced::alignment::Vertical::Center,
+                ..canvas::Text::default()
+            });
+
+            // Hand-drawn felt-tip marker ("texter") crimson X across every crossed-off past day
+            if is_passed && idx < marker_variants.len() {
+                let (a0, a1, a2, a3, b0, b1, b2, b3) = marker_variants[idx];
+                let pt = |(nx, ny): (f32, f32)| Point::new(x + nx * card_w, y + ny * card_h);
+
+                let stroke_one = Path::new(|b| {
+                    b.move_to(pt(a0));
+                    b.bezier_curve_to(pt(a1), pt(a2), pt(a3));
+                });
+                let stroke_two = Path::new(|b| {
+                    b.move_to(pt(b0));
+                    b.bezier_curve_to(pt(b1), pt(b2), pt(b3));
+                });
+
+                let outer_w = (card_w * 0.095).clamp(8.5, 11.5);
+                let core_w = outer_w * 0.56;
+
+                for stroke_path in [&stroke_one, &stroke_two] {
+                    frame.stroke(
+                        stroke_path,
+                        Stroke::default()
+                            .with_color(theme::with_alpha(red_ink, 0.82))
+                            .with_width(outer_w)
+                            .with_line_cap(iced::widget::canvas::LineCap::Round),
+                    );
+                    frame.stroke(
+                        stroke_path,
+                        Stroke::default()
+                            .with_color(theme::with_alpha(red_core, 0.55))
+                            .with_width(core_w)
+                            .with_line_cap(iced::widget::canvas::LineCap::Round),
+                    );
+                }
+            }
+        }
+
+        vec![frame.into_geometry()]
+    }
+}
+
 /// Full-stage overlay for the 5-Day Pre-Wrapped Present Countdown & New Year's Burst-Open Unboxing!
 pub fn view_countdown(state: &AppState) -> Element<'_, Message> {
     let cd = match &state.show_wrapped_countdown {
@@ -6625,77 +7068,11 @@ pub fn view_countdown(state: &AppState) -> Element<'_, Message> {
         }
     };
 
-    // 6-step countdown progress strip: [5] [4] [3] [2] [1] [Crown]
-    let mut step_strip = row![].spacing(8).align_y(Alignment::Center);
-    for step_day in (0u32..=5).rev() {
-        let is_current = step_day == d;
-        let is_passed = step_day > d;
-        let dot_col = if step_day == 0 {
-            gold
-        } else if is_current {
-            badge_col
-        } else if is_passed {
-            theme::accent()
-        } else {
-            theme::overlay0()
-        };
-
-        let label_el: Element<'_, Message> = if step_day == 0 {
-            text(icons::ICON_CROWN)
-                .font(icons::NERD_FONT_MONO)
-                .size(13)
-                .color(if is_current { theme::base() } else { dot_col })
-                .into()
-        } else {
-            text(format!("{step_day}"))
-                .size(12)
-                .font(icons::ui_font_bold())
-                .color(if is_current { theme::base() } else { dot_col })
-                .into()
-        };
-
-        let dot = container(label_el)
-            .width(Length::Fixed(if is_current { 32.0 } else { 26.0 }))
-            .height(Length::Fixed(if is_current { 32.0 } else { 26.0 }))
-            .center_x(Length::Fill)
-            .center_y(Length::Fill)
-            .style(move |_| iced::widget::container::Style {
-                background: Some(iced::Background::Color(if is_current {
-                    dot_col
-                } else if is_passed {
-                    theme::with_alpha(dot_col, 0.22)
-                } else {
-                    theme::with_alpha(theme::surface0(), 0.55)
-                })),
-                border: iced::Border {
-                    color: if is_current || is_passed {
-                        dot_col
-                    } else {
-                        theme::surface0()
-                    },
-                    width: if is_current { 1.5 } else { 1.0 },
-                    radius: 16.0.into(),
-                },
-                ..Default::default()
-            });
-
-        step_strip = step_strip.push(dot);
-        if step_day > 0 {
-            let line_col = if step_day > d {
-                theme::accent()
-            } else {
-                theme::surface0()
-            };
-            step_strip = step_strip.push(
-                container(Space::new(Length::Fixed(22.0), Length::Fixed(2.0))).style(
-                    move |_| iced::widget::container::Style {
-                        background: Some(iced::Background::Color(line_col)),
-                        ..Default::default()
-                    },
-                ),
-            );
-        }
-    }
+    // 6 tear-off wall calendar pages: DEC 27 (5) .. DEC 31 (1) + JAN 1 (Crown),
+    // with hand-drawn felt-tip marker ("texter") X's crossing off past days.
+    let step_strip = Canvas::new(CountdownCalendarCanvas { days_remaining: d })
+        .width(Length::Fill)
+        .height(Length::Fixed(186.0));
 
     let close_btn = button(
         text(icons::ICON_TIMES)
