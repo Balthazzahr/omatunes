@@ -40,6 +40,7 @@ pub fn view(state: &AppState) -> Element<'_, Message> {
                 .color(title_style)
                 .size(24)
                 .font(icons::ui_font_for_bold(&title_text))
+                .shaping(icons::shaping_for(&title_text))
         )
         .on_press(Message::FocusSongName)
         .style(iced::widget::button::text)
@@ -50,6 +51,7 @@ pub fn view(state: &AppState) -> Element<'_, Message> {
                 .color(theme::subtext())
                 .size(16)
                 .font(icons::ui_font_for(&track.artist))
+                .shaping(icons::shaping_for(&track.artist))
         )
         .on_press(Message::FocusArtistName)
         .style(iced::widget::button::text)
@@ -81,6 +83,7 @@ pub fn view(state: &AppState) -> Element<'_, Message> {
                 .color(theme::subtext())
                 .size(16)
                 .font(icons::ui_font_for(&album_label))
+                .shaping(icons::shaping_for(&album_label))
         )
         .on_press(Message::FocusAlbumName)
         .style(iced::widget::button::text)
@@ -123,8 +126,13 @@ pub fn view(state: &AppState) -> Element<'_, Message> {
     // Cover art scales with player height resize split
     let cover_size = state.player_height - 32.0;
 
-    // Album cover (Click returns to active source)
-    let cover_art: Element<Message> = if let Some(handle) = state.get_display_cover() {
+    // Album cover (Click opens the enlarged cover viewer; hover shows adaptive-contrast
+    // maximize icon top-right and direct Mini Player button bottom-right)
+    let display_cover = state.get_display_cover();
+    let has_cover = display_cover.is_some();
+    let (top_right_light, bottom_right_light) = state.cover_corner_is_light();
+
+    let cover_art: Element<Message> = if let Some(handle) = display_cover {
         image(handle)
             .width(cover_size as u16)
             .height(cover_size as u16)
@@ -146,10 +154,79 @@ pub fn view(state: &AppState) -> Element<'_, Message> {
         .into()
     };
 
-    let cover = button(cover_art)
-        .on_press(Message::ReturnToActiveSource)
+    let cover_with_expand: Element<Message> = if has_cover && state.is_hovering_player_cover {
+        let expand_color = if top_right_light {
+            iced::Color::from_rgba(0.11, 0.13, 0.18, 0.86)
+        } else {
+            iced::Color::from_rgba(0.95, 0.96, 0.98, 0.92)
+        };
+        let expand_indicator = container(
+            text(icons::ICON_EXPAND)
+                .font(icons::NERD_FONT_MONO)
+                .size(19)
+                .color(expand_color),
+        )
+        .width(cover_size)
+        .height(cover_size)
+        .align_x(iced::alignment::Horizontal::Right)
+        .align_y(iced::alignment::Vertical::Top)
+        .padding(8);
+
+        iced::widget::stack![cover_art, expand_indicator].into()
+    } else {
+        cover_art
+    };
+
+    let base_cover_btn = button(cover_with_expand)
+        .on_press(Message::OpenCoverViewer)
         .style(iced::widget::button::text)
         .padding(0);
+
+    let cover_layered: Element<Message> = if has_cover && state.is_hovering_player_cover {
+        let mini_btn = iced::widget::tooltip(
+            button(
+                image(icons::mini_player_icon_handle(bottom_right_light))
+                    .width(24)
+                    .height(24)
+                    .content_fit(iced::ContentFit::Contain),
+            )
+            .on_press(Message::OpenMiniPlayer)
+            .padding(2)
+            .style(iced::widget::button::text),
+            container(
+                text("Open Mini Player")
+                    .size(11)
+                    .font(icons::ui_font())
+                    .color(theme::text()),
+            )
+            .padding([4, 8])
+            .style(|_| iced::widget::container::Style {
+                background: Some(iced::Background::Color(theme::surface0())),
+                border: iced::Border {
+                    color: theme::overlay0(),
+                    width: 1.0,
+                    radius: 4.0.into(),
+                },
+                ..Default::default()
+            }),
+            iced::widget::tooltip::Position::Right,
+        );
+
+        let bottom_right_mini = container(mini_btn)
+            .width(cover_size)
+            .height(cover_size)
+            .align_x(iced::alignment::Horizontal::Right)
+            .align_y(iced::alignment::Vertical::Bottom)
+            .padding(7);
+
+        iced::widget::stack![base_cover_btn, bottom_right_mini].into()
+    } else {
+        base_cover_btn.into()
+    };
+
+    let cover = iced::widget::mouse_area(cover_layered)
+        .on_enter(Message::HoverPlayerCover(true))
+        .on_exit(Message::HoverPlayerCover(false));
 
     let is_allowed = state.window_width >= (crate::app::MIN_NON_DRAWER_WIDTH + 450.0);
     let player_width = if state.right_panel_tab.is_some() && is_allowed {
@@ -531,6 +608,7 @@ pub fn right_panel(state: &AppState) -> Option<Element<'_, Message>> {
                                      } else {
                                          icons::ui_font_for(&sub_line)
                                      })
+                                     .shaping(icons::shaping_for(&sub_line))
                                      .width(Length::Fill)
                                      .align_x(iced::alignment::Horizontal::Center);
                                  text_col = text_col.push(txt);
@@ -591,6 +669,7 @@ pub fn right_panel(state: &AppState) -> Option<Element<'_, Message>> {
                                     .color(theme::text())
                                     .size(17)
                                     .font(icons::ui_font_for(&track.lyrics))
+                                    .shaping(icons::shaping_for(&track.lyrics))
                             )
                             .width(Length::Fill)
                             .padding(12)
@@ -991,6 +1070,7 @@ pub fn period_breakdown_view(state: &crate::app::AppState) -> Element<'_, Messag
                         Space::with_width(4),
                         text(display_name.clone())
                             .font(crate::ui::icons::ui_font_for(&display_name))
+                            .shaping(crate::ui::icons::shaping_for(&display_name))
                             .size(text_size)
                             .color(name_color)
                             .width(Length::Fill),
@@ -1400,7 +1480,7 @@ fn achievements_tab_view(state: &crate::app::AppState) -> Element<'_, Message> {
         for sug in suggestions {
             let sug_clone = sug.clone();
             sug_row = sug_row.push(
-                button(text(sug.clone()).font(crate::ui::icons::ui_font_for(&sug)).size(11))
+                button(text(sug.clone()).font(crate::ui::icons::ui_font_for(&sug)).shaping(crate::ui::icons::shaping_for(&sug)).size(11))
                     .on_press(Message::AchievementsSearchChanged(sug_clone))
                     .padding([2, 8])
                     .style(move |_, status| {
@@ -1667,6 +1747,7 @@ fn achievements_tab_view(state: &crate::app::AppState) -> Element<'_, Message> {
             let right_col = column![
                 text(item.name.clone())
                     .font(crate::ui::icons::ui_font_for_bold(&item.name))
+                    .shaping(crate::ui::icons::shaping_for(&item.name))
                     .size(20)
                     .color(title_color)
                     .align_x(iced::alignment::Horizontal::Center)
@@ -1855,11 +1936,13 @@ pub fn song_breakdown_view(
             column![
                 text(item.title.clone())
                     .font(crate::ui::icons::ui_font_for(&item.title))
+                    .shaping(crate::ui::icons::shaping_for(&item.title))
                     .size(text_size)
                     .color(name_color)
                     .width(Length::Fill),
                 text(subtitle.clone())
                     .font(crate::ui::icons::ui_font_for(&subtitle))
+                    .shaping(crate::ui::icons::shaping_for(&subtitle))
                     .size(small_size)
                     .color(theme::subtext())
                     .width(Length::Fill),
@@ -1942,6 +2025,7 @@ pub fn song_breakdown_view(
             Space::with_width(12),
             text(format!("{} \u{2014} Song Breakdown", name))
                 .font(crate::ui::icons::ui_font_for_bold(name))
+                .shaping(crate::ui::icons::shaping_for(name))
                 .size(20)
                 .color(theme::accent()),
             Space::with_width(Length::Fill),

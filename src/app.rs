@@ -176,6 +176,7 @@ pub enum Message {
     SearchCoverOnline,
     UpdateTagFieldTitle(String),
     UpdateTagFieldArtist(String),
+    UpdateTagFieldAlbumArtist(String),
     UpdateTagFieldAlbum(String),
     UpdateTagFieldGenre(usize, String),
     UpdateTagFieldTrackNumber(String),
@@ -185,6 +186,7 @@ pub enum Message {
     UpdateTagFieldYear(String),
     ToggleTagFieldApplyTitle(bool),
     ToggleTagFieldApplyArtist(bool),
+    ToggleTagFieldApplyAlbumArtist(bool),
     ToggleTagFieldApplyAlbum(bool),
     ToggleTagFieldApplyYear(bool),
     ToggleTagFieldApplyGenre(usize, bool),
@@ -225,7 +227,9 @@ pub enum Message {
     PlaylistDialogToggleAddAlbum(bool),
     PlaylistDialogSubmit,
     PlaylistCreateWithTrack(Track),
-    WindowResized(f32, f32),
+    WindowResized(iced::window::Id, f32, f32),
+    WindowClosed(iced::window::Id),
+    WindowCursorLeft(iced::window::Id),
     HoverTracklist(bool),
     HoverSidebarList(bool),
     KeyboardArrowUp,
@@ -242,13 +246,19 @@ pub enum Message {
     SidebarSearchChanged(String),
     OpenShortcuts,
     CloseShortcuts,
+    OpenCoverViewer,
+    CloseCoverViewer,
+    FullCoverLoaded(i64, u64, Option<Vec<u8>>),
+    HoverPlayerCover(bool),
+    OpenMiniPlayer,
+    CloseMiniPlayer,
+    MiniPlayerHover(bool),
     KeyPressed(iced::keyboard::Key),
 
     DoubleClickTrack(Track),
     DoubleClickArtist(String),
     DoubleClickAlbum(String),
     DoubleClickPlaylist(String),
-    ReturnToActiveSource,
     FocusSongName,
     FocusArtistName,
     FocusAlbumName,
@@ -403,6 +413,7 @@ pub enum Message {
     WrappedCopyPoster,
     WrappedPosterCopied(Result<(), String>),
     SettingsShowWrappedChanged(bool),
+    SettingsBrowseByAlbumArtistChanged(bool),
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -454,6 +465,7 @@ pub struct SettingsState {
     pub depth_warp_speed: f32,
     pub kaleidoscope_axes: usize,
     pub show_wrapped_on_new_year: bool,
+    pub browse_by_album_artist: bool,
     pub wrapped_years: Vec<crate::wrapped::WrappedYearOverview>,
 }
 
@@ -518,6 +530,7 @@ pub struct TagEditorState {
     pub is_saved: bool,
     pub title: String,
     pub artist: String,
+    pub album_artist: String,
     pub album: String,
     pub genres: Vec<String>,
     pub genres_original: Vec<String>,
@@ -528,6 +541,7 @@ pub struct TagEditorState {
     pub year: String,
     pub apply_title: bool,
     pub apply_artist: bool,
+    pub apply_album_artist: bool,
     pub apply_album: bool,
     pub apply_year: bool,
     pub apply_genres: Vec<bool>,
@@ -552,6 +566,7 @@ impl Clone for TagEditorState {
             is_saved: self.is_saved,
             title: self.title.clone(),
             artist: self.artist.clone(),
+            album_artist: self.album_artist.clone(),
             album: self.album.clone(),
             genres: self.genres.clone(),
             genres_original: self.genres_original.clone(),
@@ -562,6 +577,7 @@ impl Clone for TagEditorState {
             year: self.year.clone(),
             apply_title: self.apply_title,
             apply_artist: self.apply_artist,
+            apply_album_artist: self.apply_album_artist,
             apply_album: self.apply_album,
             apply_year: self.apply_year,
             apply_genres: self.apply_genres.clone(),
@@ -585,6 +601,8 @@ pub struct CoverCache {
     pub id: Option<i64>,
     pub version: u64,
     pub handle: Option<iced::widget::image::Handle>,
+    pub top_right_light: bool,
+    pub bottom_right_light: bool,
 }
 
 pub struct AppState {
@@ -736,6 +754,16 @@ pub struct AppState {
     pub wrapped_countdown: Option<crate::wrapped::WrappedCountdown>,
     pub wrapped_banner_year: Option<u32>,
     pub wrapped_available_years: Vec<u32>,
+    pub main_window: Option<iced::window::Id>,
+    pub mini_player_window: Option<iced::window::Id>,
+    pub mini_player_hovered: bool,
+    pub is_hovering_player_cover: bool,
+    /// Full-resolution cover shown in the enlarged cover viewer: (track_id, handle, aspect_ratio).
+    pub cover_viewer: Option<(Option<i64>, iced::widget::image::Handle, f32)>,
+    /// Cached full-resolution cover for the mini player window: (track_id, cover_cache_version, handle, aspect_ratio).
+    pub mini_player_cover: Option<(i64, u64, iced::widget::image::Handle, f32)>,
+    /// In-flight full-resolution cover load key to prevent redundant background reads.
+    pub full_cover_loading: Option<(i64, u64)>,
 }
 
 #[derive(Debug, Clone)]
@@ -944,14 +972,36 @@ impl AppState {
         if cache_key != (cache.id, cache.version) {
             cache.id = track_id;
             cache.version = self.cover_cache_version;
-            cache.handle = display_track
-                .and_then(|t| t.cover_data.as_ref())
-                .map(|data| iced::widget::image::Handle::from_bytes(data.clone()));
+            if let Some(data) = display_track.and_then(|t| t.cover_data.as_ref()) {
+                let (tr_light, br_light) = cover_corner_is_light(data);
+                cache.top_right_light = tr_light;
+                cache.bottom_right_light = br_light;
+                cache.handle = Some(iced::widget::image::Handle::from_bytes(data.clone()));
+            } else {
+                cache.top_right_light = false;
+                cache.bottom_right_light = false;
+                cache.handle = None;
+            }
         }
         cache.handle.clone()
     }
 
+    pub fn cover_corner_is_light(&self) -> (bool, bool) {
+        let cache = self.cover_cache.lock().unwrap();
+        (cache.top_right_light, cache.bottom_right_light)
+    }
+
     fn new() -> (Self, Task<Message>) {
+        let (main_id, open_main_task) = iced::window::open(iced::window::Settings {
+            size: iced::Size::new(960.0, 640.0),
+            min_size: Some(iced::Size::new(700.0, 480.0)),
+            platform_specific: iced::window::settings::PlatformSpecific {
+                application_id: "omatunes".to_string(),
+                ..Default::default()
+            },
+            ..Default::default()
+        });
+
         let audio = AudioPlayer::spawn();
         let spectrum_analyzer = SpectrumAnalyzer::new(audio.sample_buffer.clone());
 
@@ -1122,7 +1172,13 @@ impl AppState {
             mpris_cmd_rx,
             mpris_update_tx,
             cover_cache_version: 0,
-            cover_cache: std::sync::Mutex::new(CoverCache { id: None, version: 0, handle: None }),
+            cover_cache: std::sync::Mutex::new(CoverCache {
+                id: None,
+                version: 0,
+                handle: None,
+                top_right_light: false,
+                bottom_right_light: false,
+            }),
             font_scale: cfg.font_scale(),
             hovered_album_header: None,
             track_list_start: 0,
@@ -1167,6 +1223,13 @@ impl AppState {
                 let today = crate::wrapped::effective_today();
                 crate::stats::get(|db| crate::wrapped::available_completed_years(db, today))
             },
+            main_window: Some(main_id),
+            mini_player_window: None,
+            mini_player_hovered: false,
+            is_hovering_player_cover: false,
+            cover_viewer: None,
+            mini_player_cover: None,
+            full_cover_loading: None,
         };
 
         if let Some(cached_tracks) = crate::library::load_cache() {
@@ -1263,7 +1326,41 @@ impl AppState {
             state.next_notification_id += 1;
         }
 
-        (state, scan_task)
+        (state, Task::batch([open_main_task.discard(), scan_task]))
+    }
+
+    fn title(&self, window: iced::window::Id) -> String {
+        if Some(window) == self.mini_player_window {
+            "omaTUNES Mini".to_string()
+        } else {
+            "omatunes".to_string()
+        }
+    }
+
+    fn display_track(&self) -> Option<&Track> {
+        let is_playing_or_paused = !matches!(self.playback_state, PlaybackState::Stopped);
+        if is_playing_or_paused {
+            self.current_track.as_ref()
+        } else {
+            self.selected_track.as_ref().or(self.current_track.as_ref())
+        }
+    }
+
+    fn spawn_full_cover_load(&mut self, track_id: i64, path: PathBuf) -> Task<Message> {
+        let ver = self.cover_cache_version;
+        if self.full_cover_loading == Some((track_id, ver)) {
+            return Task::none();
+        }
+        self.full_cover_loading = Some((track_id, ver));
+        Task::perform(
+            async move {
+                tokio::task::spawn_blocking(move || crate::library::scanner::load_cover_full(&path))
+                    .await
+                    .ok()
+                    .flatten()
+            },
+            move |bytes| Message::FullCoverLoaded(track_id, ver, bytes),
+        )
     }
 
 
@@ -1372,8 +1469,9 @@ impl AppState {
 
     pub fn artists(&self) -> Vec<String> {
         let query = self.sidebar_search.to_lowercase();
+        let use_album_artist = crate::config::get().browse_by_album_artist;
         let mut artists: Vec<String> = self.all_tracks.iter()
-            .map(|t| if t.artist.trim().is_empty() { "Unknown Artist".to_string() } else { t.artist.clone() })
+            .map(|t| t.browse_artist(use_album_artist).to_string())
             .collect();
         artists.sort_by(|a, b| {
             let normalize = |s: &str| {
@@ -1460,6 +1558,7 @@ impl AppState {
             is_saved: false,
             title: first.title.clone(),
             artist: first.artist.clone(),
+            album_artist: first.album_artist.clone().unwrap_or_default(),
             album: first.album.clone(),
             genres: genre_vec.clone(),
             genres_original,
@@ -1471,6 +1570,7 @@ impl AppState {
             year: first.year.map(|n| n.to_string()).unwrap_or_default(),
             apply_title: false,
             apply_artist: false,
+            apply_album_artist: false,
             apply_album: false,
             apply_year: false,
             apply_track_num: false,
@@ -1616,9 +1716,9 @@ impl AppState {
 
                 ViewMode::Artists => {
                     if let Some(artist_name) = &self.selected_artist {
+                        let use_album_artist = crate::config::get().browse_by_album_artist;
                         self.tracks = Arc::new(self.all_tracks.iter().filter(|t| {
-                            let a = if t.artist.trim().is_empty() { "Unknown Artist" } else { &t.artist };
-                            a == artist_name
+                            t.browse_artist(use_album_artist) == artist_name
                         }).cloned().collect::<Vec<_>>());
                     } else {
                         self.tracks = self.all_tracks.clone();
@@ -2618,6 +2718,36 @@ pub fn sort_tracks(tracks: &mut [Track], group_by: crate::db::GroupBy, sort_colu
                     }
                 }
 
+                // Keep full-res cover synced when mini player or lightbox is open across track/tag changes
+                if self.mini_player_window.is_some() || self.cover_viewer.is_some() {
+                    if let Some(track) = self.display_track().cloned() {
+                        let key = (track.id, self.cover_cache_version);
+                        let cached_matches = self
+                            .mini_player_cover
+                            .as_ref()
+                            .map(|(id, v, _, _)| (*id, *v) == key)
+                            .unwrap_or(false);
+                        let viewer_matches = self
+                            .cover_viewer
+                            .as_ref()
+                            .map(|(id, _, _)| *id == Some(track.id))
+                            .unwrap_or(true);
+                        if (!cached_matches && self.mini_player_window.is_some()) || !viewer_matches {
+                            if let Some(preview) = self.get_display_cover() {
+                                if self.cover_viewer.is_some() {
+                                    let aspect = track
+                                        .cover_data
+                                        .as_deref()
+                                        .and_then(image_aspect_ratio)
+                                        .unwrap_or(1.0);
+                                    self.cover_viewer = Some((Some(track.id), preview, aspect));
+                                }
+                            }
+                            tasks.push(self.spawn_full_cover_load(track.id, track.path));
+                        }
+                    }
+                }
+
                 if tasks.is_empty() {
 
                     Task::none()
@@ -2836,6 +2966,7 @@ pub fn sort_tracks(tracks: &mut [Track], group_by: crate::db::GroupBy, sort_colu
                 let first = &tracks[0];
                 let all_same_title = tracks.iter().all(|t| t.title == first.title);
                 let all_same_artist = tracks.iter().all(|t| t.artist == first.artist);
+                let all_same_album_artist = tracks.iter().all(|t| t.album_artist == first.album_artist);
                 let all_same_album = tracks.iter().all(|t| t.album == first.album);
                 let _all_same_genre = tracks.iter().all(|t| t.genre == first.genre);
                 let all_same_track_num = tracks.iter().all(|t| t.track_number == first.track_number);
@@ -2873,6 +3004,7 @@ pub fn sort_tracks(tracks: &mut [Track], group_by: crate::db::GroupBy, sort_colu
                     is_saved: false,
                     title: if all_same_title { first.title.clone() } else { String::new() },
                     artist: if all_same_artist { first.artist.clone() } else { String::new() },
+                    album_artist: if all_same_album_artist { first.album_artist.clone().unwrap_or_default() } else { String::new() },
                     album: if all_same_album { first.album.clone() } else { String::new() },
                     genres,
                     genres_original,
@@ -2884,6 +3016,7 @@ pub fn sort_tracks(tracks: &mut [Track], group_by: crate::db::GroupBy, sort_colu
                     year: if all_same_year { first.year.map(|n| n.to_string()).unwrap_or_default() } else { String::new() },
                     apply_title: false,
                     apply_artist: false,
+                    apply_album_artist: false,
                     apply_album: false,
                     apply_year: false,
                     apply_track_num: false,
@@ -2937,6 +3070,7 @@ pub fn sort_tracks(tracks: &mut [Track], group_by: crate::db::GroupBy, sort_colu
                             &original_track.path,
                             &original_track.title,
                             &original_track.artist,
+                            Some(original_track.album_artist.as_deref().unwrap_or("")),
                             &original_track.album,
                             &original_track.genre,
                             original_track.track_number,
@@ -3029,6 +3163,16 @@ pub fn sort_tracks(tracks: &mut [Track], group_by: crate::db::GroupBy, sort_colu
                 Task::none()
             }
 
+            Message::UpdateTagFieldAlbumArtist(val) => {
+                if let Some(ref mut state) = self.show_tag_editor {
+                    state.album_artist = val;
+                    state.apply_album_artist = true;
+                    state.is_saved = false;
+                    state.just_saved.remove("album_artist");
+                }
+                Task::none()
+            }
+
             Message::UpdateTagFieldAlbum(val) => {
                 if let Some(ref mut state) = self.show_tag_editor {
                     state.album = val;
@@ -3113,6 +3257,15 @@ pub fn sort_tracks(tracks: &mut [Track], group_by: crate::db::GroupBy, sort_colu
                     state.apply_artist = val;
                     state.is_saved = false;
                     if !val { state.just_saved.remove("artist"); }
+                }
+                Task::none()
+            }
+
+            Message::ToggleTagFieldApplyAlbumArtist(val) => {
+                if let Some(ref mut state) = self.show_tag_editor {
+                    state.apply_album_artist = val;
+                    state.is_saved = false;
+                    if !val { state.just_saved.remove("album_artist"); }
                 }
                 Task::none()
             }
@@ -3207,6 +3360,17 @@ pub fn sort_tracks(tracks: &mut [Track], group_by: crate::db::GroupBy, sort_colu
                     for track in tracks_to_update {
                         let title = if state.apply_title { &state.title } else { &track.title };
                         let artist = if state.apply_artist { &state.artist } else { &track.artist };
+                        let album_artist_opt: Option<String> = if state.apply_album_artist {
+                            let trimmed = state.album_artist.trim();
+                            if trimmed.is_empty() { None } else { Some(trimmed.to_string()) }
+                        } else {
+                            track.album_artist.clone()
+                        };
+                        let album_artist_write: Option<&str> = if state.apply_album_artist {
+                            Some(state.album_artist.as_str())
+                        } else {
+                            None
+                        };
                         let album = if state.apply_album { &state.album } else { &track.album };
                         let genre: String = if state.apply_genres.iter().any(|a| *a) {
                             let mut original_parts: Vec<String> = track.genres().into_iter().map(|s| s.to_string()).collect();
@@ -3247,6 +3411,7 @@ pub fn sort_tracks(tracks: &mut [Track], group_by: crate::db::GroupBy, sort_colu
                             &track.path,
                             title,
                             artist,
+                            album_artist_write,
                             album,
                              &genre,
                             track_number,
@@ -3261,6 +3426,7 @@ pub fn sort_tracks(tracks: &mut [Track], group_by: crate::db::GroupBy, sort_colu
                             if let Some(t) = Arc::make_mut(&mut self.all_tracks).iter_mut().find(|t| t.path == track.path) {
                                 t.title = title.clone();
                                 t.artist = artist.clone();
+                                t.album_artist = album_artist_opt.clone();
                                 t.album = album.clone();
                                 t.genre = genre.clone();
                                 t.track_number = track_number;
@@ -3276,6 +3442,7 @@ pub fn sort_tracks(tracks: &mut [Track], group_by: crate::db::GroupBy, sort_colu
                             if let Some(t) = Arc::make_mut(&mut self.tracks).iter_mut().find(|t| t.path == track.path) {
                                 t.title = title.clone();
                                 t.artist = artist.clone();
+                                t.album_artist = album_artist_opt.clone();
                                 t.album = album.clone();
                                 t.genre = genre.clone();
                                 t.track_number = track_number;
@@ -3292,6 +3459,7 @@ pub fn sort_tracks(tracks: &mut [Track], group_by: crate::db::GroupBy, sort_colu
                                 if ct.path == track.path {
                                     ct.title = title.clone();
                                     ct.artist = artist.clone();
+                                    ct.album_artist = album_artist_opt.clone();
                                     ct.album = album.clone();
                                     ct.genre = genre.clone();
                                     ct.track_number = track_number;
@@ -3309,6 +3477,7 @@ pub fn sort_tracks(tracks: &mut [Track], group_by: crate::db::GroupBy, sort_colu
                                 if st.path == track.path {
                                     st.title = title.clone();
                                     st.artist = artist.clone();
+                                    st.album_artist = album_artist_opt.clone();
                                     st.album = album.clone();
                                     st.genre = genre.clone();
                                     st.track_number = track_number;
@@ -3325,6 +3494,7 @@ pub fn sort_tracks(tracks: &mut [Track], group_by: crate::db::GroupBy, sort_colu
                             if let Some(t) = Arc::make_mut(&mut self.selected_tracks).iter_mut().find(|t| t.path == track.path) {
                                 t.title = title.clone();
                                 t.artist = artist.clone();
+                                t.album_artist = album_artist_opt.clone();
                                 t.album = album.clone();
                                 t.genre = genre.clone();
                                 t.track_number = track_number;
@@ -3352,6 +3522,7 @@ pub fn sort_tracks(tracks: &mut [Track], group_by: crate::db::GroupBy, sort_colu
                     let mut saved = HashSet::new();
                     if state.apply_title { saved.insert("title".to_string()); }
                     if state.apply_artist { saved.insert("artist".to_string()); }
+                    if state.apply_album_artist { saved.insert("album_artist".to_string()); }
                     if state.apply_album { saved.insert("album".to_string()); }
                     if state.apply_year { saved.insert("year".to_string()); }
                     if state.apply_track_num { saved.insert("track".to_string()); }
@@ -3368,6 +3539,7 @@ pub fn sort_tracks(tracks: &mut [Track], group_by: crate::db::GroupBy, sort_colu
                     state.just_saved = saved;
                     state.apply_title = false;
                     state.apply_artist = false;
+                    state.apply_album_artist = false;
                     state.apply_album = false;
                     state.apply_year = false;
                     for a in &mut state.apply_genres { *a = false; }
@@ -4095,7 +4267,10 @@ pub fn sort_tracks(tracks: &mut [Track], group_by: crate::db::GroupBy, sort_colu
                 Task::none()
             }
 
-            Message::WindowResized(w, h) => {
+            Message::WindowResized(id, w, h) => {
+                if Some(id) != self.main_window {
+                    return Task::none();
+                }
                 self.window_height = h;
                 self.window_width = w;
                 if !self.playlist_height_initialized {
@@ -4108,6 +4283,31 @@ pub fn sort_tracks(tracks: &mut [Track], group_by: crate::db::GroupBy, sort_colu
                     self.right_panel_width_initialized = true;
                 } else {
                     self.right_panel_width = self.right_panel_width.clamp(450.0, max_drawer_width);
+                }
+                Task::none()
+            }
+
+            Message::WindowClosed(id) => {
+                if Some(id) == self.mini_player_window {
+                    self.mini_player_window = None;
+                    self.mini_player_hovered = false;
+                    self.mini_player_cover = None;
+                    Task::none()
+                } else if Some(id) == self.main_window {
+                    self.main_window = None;
+                    if let Some(mini_id) = self.mini_player_window.take() {
+                        Task::batch([iced::window::close(mini_id), iced::exit()])
+                    } else {
+                        iced::exit()
+                    }
+                } else {
+                    Task::none()
+                }
+            }
+
+            Message::WindowCursorLeft(id) => {
+                if Some(id) == self.mini_player_window {
+                    self.mini_player_hovered = false;
                 }
                 Task::none()
             }
@@ -4499,6 +4699,7 @@ pub fn sort_tracks(tracks: &mut [Track], group_by: crate::db::GroupBy, sort_colu
                     depth_warp_speed: cfg.depth_warp_speed,
                     kaleidoscope_axes: cfg.kaleidoscope_axes,
                     show_wrapped_on_new_year: cfg.show_wrapped_on_new_year,
+                    browse_by_album_artist: cfg.browse_by_album_artist,
                     wrapped_years: crate::wrapped::get_year_overviews(&self.all_tracks),
                 });
                 self.show_shortcuts = false;
@@ -4507,6 +4708,132 @@ pub fn sort_tracks(tracks: &mut [Track], group_by: crate::db::GroupBy, sort_colu
 
             Message::CloseShortcuts => {
                 self.show_shortcuts = false;
+                Task::none()
+            }
+
+            Message::OpenCoverViewer => {
+                self.is_hovering_player_cover = false;
+                let display = self.display_track().cloned();
+                let preview = self.get_display_cover();
+                if let Some(track) = display {
+                    let cached_full = self
+                        .mini_player_cover
+                        .as_ref()
+                        .filter(|(id, v, _, _)| *id == track.id && *v == self.cover_cache_version)
+                        .map(|(_, _, h, aspect)| (h.clone(), *aspect));
+                    if let Some((handle, aspect)) = cached_full {
+                        self.cover_viewer = Some((Some(track.id), handle, aspect));
+                        Task::none()
+                    } else {
+                        if let Some(h) = preview {
+                            let aspect = track
+                                .cover_data
+                                .as_deref()
+                                .and_then(image_aspect_ratio)
+                                .unwrap_or(1.0);
+                            self.cover_viewer = Some((Some(track.id), h, aspect));
+                        }
+                        self.spawn_full_cover_load(track.id, track.path)
+                    }
+                } else if let Some(h) = preview {
+                    self.cover_viewer = Some((None, h, 1.0));
+                    Task::none()
+                } else {
+                    Task::none()
+                }
+            }
+
+            Message::HoverPlayerCover(hovered) => {
+                self.is_hovering_player_cover = hovered;
+                Task::none()
+            }
+
+            Message::CloseCoverViewer => {
+                self.cover_viewer = None;
+                Task::none()
+            }
+
+            Message::FullCoverLoaded(track_id, ver, bytes) => {
+                if self.full_cover_loading == Some((track_id, ver)) {
+                    self.full_cover_loading = None;
+                }
+                if ver != self.cover_cache_version {
+                    return Task::none();
+                }
+                if let Some(raw) = bytes {
+                    let aspect = image_aspect_ratio(&raw).unwrap_or(1.0);
+                    let handle = iced::widget::image::Handle::from_bytes(raw);
+                    if let Some((Some(vid), _, _)) = self.cover_viewer {
+                        if vid == track_id {
+                            self.cover_viewer = Some((Some(track_id), handle.clone(), aspect));
+                        }
+                    }
+                    if self.display_track().map(|t| t.id) == Some(track_id) {
+                        self.mini_player_cover = Some((track_id, ver, handle, aspect));
+                    }
+                }
+                Task::none()
+            }
+
+            Message::OpenMiniPlayer => {
+                self.is_hovering_player_cover = false;
+                // Seed mini_player_cover from the lightbox handle if already loaded at full res
+                let existing_viewer = self.cover_viewer.take();
+                if let Some((Some(vid), handle, aspect)) = existing_viewer {
+                    if self.mini_player_cover.as_ref().map(|(id, v, _, _)| (*id, *v))
+                        != Some((vid, self.cover_cache_version))
+                    {
+                        self.mini_player_cover = Some((vid, self.cover_cache_version, handle, aspect));
+                    }
+                }
+
+                if let Some(mini_id) = self.mini_player_window {
+                    return iced::window::gain_focus(mini_id);
+                }
+
+                let (mini_id, open_task) = iced::window::open(iced::window::Settings {
+                    size: iced::Size::new(360.0, 360.0),
+                    min_size: Some(iced::Size::new(220.0, 220.0)),
+                    resizable: true,
+                    level: iced::window::Level::AlwaysOnTop,
+                    platform_specific: iced::window::settings::PlatformSpecific {
+                        application_id: "omatunes-mini".to_string(),
+                        ..Default::default()
+                    },
+                    ..Default::default()
+                });
+                self.mini_player_window = Some(mini_id);
+                self.mini_player_hovered = false;
+
+                let load_task = if let Some(track) = self.display_track().cloned() {
+                    let already_loaded = self
+                        .mini_player_cover
+                        .as_ref()
+                        .map(|(id, v, _, _)| *id == track.id && *v == self.cover_cache_version)
+                        .unwrap_or(false);
+                    if already_loaded {
+                        Task::none()
+                    } else {
+                        self.spawn_full_cover_load(track.id, track.path)
+                    }
+                } else {
+                    Task::none()
+                };
+
+                Task::batch([open_task.discard(), load_task])
+            }
+
+            Message::CloseMiniPlayer => {
+                self.mini_player_hovered = false;
+                if let Some(mini_id) = self.mini_player_window.take() {
+                    iced::window::close(mini_id)
+                } else {
+                    Task::none()
+                }
+            }
+
+            Message::MiniPlayerHover(hovered) => {
+                self.mini_player_hovered = hovered;
                 Task::none()
             }
 
@@ -4568,7 +4895,9 @@ pub fn sort_tracks(tracks: &mut [Track], group_by: crate::db::GroupBy, sort_colu
                         }
                     }
                     Key::Named(Named::Escape) => {
-                        if self.show_period_breakdown.is_some() {
+                        if self.cover_viewer.is_some() {
+                            return Task::done(Message::CloseCoverViewer);
+                        } else if self.show_period_breakdown.is_some() {
                             return Task::done(Message::ClosePeriodBreakdown);
                         } else if has_shortcuts {
                             return Task::done(Message::CloseShortcuts);
@@ -4613,13 +4942,13 @@ pub fn sort_tracks(tracks: &mut [Track], group_by: crate::db::GroupBy, sort_colu
                                                 state.apply_genres[i] = true;
                                                 state.is_saved = false;
                                                 state.just_saved.remove(&format!("genre{}", i));
-                                                state.focused_field = Some(3 + i);
+                                                state.focused_field = Some(4 + i);
                                                 return iced::widget::text_input::focus(iced::widget::text_input::Id::new(format!("id3_genre_{}", i)));
                                             }
                                         }
                                     }
                                 }
-                                let mut fields: Vec<String> = vec!["id3_title".to_string(), "id3_artist".to_string(), "id3_album".to_string()];
+                                let mut fields: Vec<String> = vec!["id3_title".to_string(), "id3_artist".to_string(), "id3_album_artist".to_string(), "id3_album".to_string()];
                                 for i in 0..state.genres.len() {
                                     fields.push(format!("id3_genre_{}", i));
                                 }
@@ -4821,31 +5150,6 @@ pub fn sort_tracks(tracks: &mut [Track], group_by: crate::db::GroupBy, sort_colu
                 }
             }
 
-            Message::ReturnToActiveSource => {
-                if let Some(current) = self.current_track.clone() {
-                    // Try to restore the album or playlist view mode context
-                    self.selected_playlist = None;
-                    self.selected_folder = None;
-                    self.selected_artist = None;
-                    self.selected_album = Some(current.album.clone());
-                    self.view_mode = ViewMode::Albums;
-                    self.search_query.clear();
-                    self.update_filtered_tracks();
-                    self.selected_track = Some(current.clone());
-                    if let Some(y) = self.calculate_scroll_offset(current.id) {
-                        let target_y = (y - 120.0).max(0.0);
-                        iced::widget::scrollable::scroll_to(
-                            iced::widget::scrollable::Id::new("tracklist_scroll"),
-                            iced::widget::scrollable::AbsoluteOffset { x: 0.0, y: target_y }
-                        )
-                    } else {
-                        Task::none()
-                    }
-                } else {
-                    Task::none()
-                }
-            }
-
             Message::FocusSongName => {
                 if let Some(current) = self.current_track.clone() {
                     self.selected_playlist = None;
@@ -4872,8 +5176,9 @@ pub fn sort_tracks(tracks: &mut [Track], group_by: crate::db::GroupBy, sort_colu
 
             Message::FocusArtistName => {
                 if let Some(current) = self.current_track.clone() {
+                    let use_album_artist = crate::config::get().browse_by_album_artist;
                     self.view_mode = ViewMode::Artists;
-                    self.selected_artist = Some(current.artist.clone());
+                    self.selected_artist = Some(current.browse_artist(use_album_artist).to_string());
                     self.selected_playlist = None;
                     self.selected_folder = None;
                     self.selected_album = None;
@@ -5422,6 +5727,7 @@ pub fn sort_tracks(tracks: &mut [Track], group_by: crate::db::GroupBy, sort_colu
                     depth_warp_speed: cfg.depth_warp_speed,
                     kaleidoscope_axes: cfg.kaleidoscope_axes,
                     show_wrapped_on_new_year: cfg.show_wrapped_on_new_year,
+                    browse_by_album_artist: cfg.browse_by_album_artist,
                     wrapped_years: crate::wrapped::get_year_overviews(&self.all_tracks),
                 });
                 Task::none()
@@ -5591,6 +5897,8 @@ pub fn sort_tracks(tracks: &mut [Track], group_by: crate::db::GroupBy, sort_colu
                     cfg.depth_warp_speed = state.depth_warp_speed;
                     cfg.kaleidoscope_axes = state.kaleidoscope_axes;
                     cfg.show_wrapped_on_new_year = state.show_wrapped_on_new_year;
+                    let album_artist_changed = cfg.browse_by_album_artist != state.browse_by_album_artist;
+                    cfg.browse_by_album_artist = state.browse_by_album_artist;
                     
                     self.visualizer_sensitivity = state.visualizer_sensitivity;
                     self.ghost_trail_length = state.ghost_trail_length;
@@ -5623,6 +5931,15 @@ pub fn sort_tracks(tracks: &mut [Track], group_by: crate::db::GroupBy, sort_colu
                     self.strings = crate::locale::get();
                     
                     self.show_settings = None;
+                    if album_artist_changed {
+                        let artists_list = self.artists();
+                        if let Some(ref sel) = self.selected_artist {
+                            if !artists_list.contains(sel) {
+                                self.selected_artist = artists_list.first().cloned();
+                            }
+                        }
+                        self.update_filtered_tracks();
+                    }
                     
                     if cfg.music_path() != old_music_path {
                         self.is_scanning = true;
@@ -6366,6 +6683,13 @@ pub fn sort_tracks(tracks: &mut [Track], group_by: crate::db::GroupBy, sort_colu
                 Task::none()
             }
 
+            Message::SettingsBrowseByAlbumArtistChanged(val) => {
+                if let Some(ref mut state) = self.show_settings {
+                    state.browse_by_album_artist = val;
+                }
+                Task::none()
+            }
+
             Message::OpenWrapped(year) => {
                 self.show_settings = None;
                 self.show_period_breakdown = None;
@@ -6753,7 +7077,10 @@ pub fn sort_tracks(tracks: &mut [Track], group_by: crate::db::GroupBy, sort_colu
         }
     }
 
-    fn view(&self) -> Element<'_, Message> {
+    fn view(&self, window: iced::window::Id) -> Element<'_, Message> {
+        if Some(window) == self.mini_player_window {
+            return self.mini_player_view();
+        }
         let player_controls = views::player::view(self);
 
         let tab_strip_visible = self.window_width >= (crate::app::MIN_NON_DRAWER_WIDTH + 450.0);
@@ -6824,7 +7151,16 @@ pub fn sort_tracks(tracks: &mut [Track], group_by: crate::db::GroupBy, sort_colu
         let mut view_stack = stack![app_container];
 
         if let Some(ref editor_state) = self.show_tag_editor {
-            let mut unique_artists: Vec<String> = self.all_tracks.iter().map(|t| t.artist.clone()).filter(|s| !s.trim().is_empty()).collect();
+            let mut unique_artists: Vec<String> = self.all_tracks.iter()
+                .flat_map(|t| {
+                    let mut v = vec![t.artist.clone()];
+                    if let Some(ref aa) = t.album_artist {
+                        v.push(aa.clone());
+                    }
+                    v
+                })
+                .filter(|s| !s.trim().is_empty())
+                .collect();
             unique_artists.sort();
             unique_artists.dedup();
 
@@ -7605,7 +7941,327 @@ pub fn sort_tracks(tracks: &mut [Track], group_by: crate::db::GroupBy, sort_colu
             view_stack = view_stack.push(scanning_overlay);
         }
 
+        if let Some((_, ref handle, aspect)) = self.cover_viewer {
+            let avail_w = (self.window_width - 88.0).max(160.0);
+            let avail_h = (self.window_height - 88.0).max(160.0);
+            let aspect = if aspect.is_finite() && aspect > 0.05 { aspect } else { 1.0 };
+            let (art_w, art_h) = if avail_w / avail_h > aspect {
+                (avail_h * aspect, avail_h)
+            } else {
+                (avail_w, avail_w / aspect)
+            };
+
+            let cover = iced::widget::image(handle.clone())
+                .width(Length::Fill)
+                .height(Length::Fill)
+                .content_fit(iced::ContentFit::Contain);
+
+            let (top_right_light, _) = self.cover_corner_is_light();
+            let mini_btn = iced::widget::tooltip(
+                button(
+                    iced::widget::image(crate::ui::icons::mini_player_icon_handle(top_right_light))
+                        .width(34)
+                        .height(34)
+                        .content_fit(iced::ContentFit::Contain),
+                )
+                .on_press(Message::OpenMiniPlayer)
+                .padding(4)
+                .style(iced::widget::button::text),
+                container(
+                    text("Open Mini Player")
+                        .size(11)
+                        .font(crate::ui::icons::ui_font())
+                        .color(theme::text()),
+                )
+                .padding([4, 8])
+                .style(|_| iced::widget::container::Style {
+                    background: Some(iced::Background::Color(theme::surface0())),
+                    border: iced::Border {
+                        color: theme::overlay0(),
+                        width: 1.0,
+                        radius: 4.0.into(),
+                    },
+                    ..Default::default()
+                }),
+                iced::widget::tooltip::Position::Left,
+            );
+
+            let cover_dismiss = mouse_area(cover)
+                .on_press(Message::CloseCoverViewer)
+                .on_right_press(Message::CloseCoverViewer)
+                .interaction(iced::mouse::Interaction::Pointer);
+
+            let art_top_right = container(mini_btn)
+                .width(Length::Fill)
+                .height(Length::Fill)
+                .align_x(iced::alignment::Horizontal::Right)
+                .align_y(iced::alignment::Vertical::Top)
+                .padding(14);
+
+            let art_frame = container(stack![cover_dismiss, art_top_right])
+                .width(Length::Fixed(art_w))
+                .height(Length::Fixed(art_h));
+
+            let dim_bg = mouse_area(
+                container(Space::new(Length::Fill, Length::Fill))
+                    .width(Length::Fill)
+                    .height(Length::Fill)
+                    .style(|_| iced::widget::container::Style {
+                        background: Some(iced::Background::Color(iced::Color::from_rgba(0.0, 0.0, 0.0, 0.78))),
+                        ..Default::default()
+                    }),
+            )
+            .on_press(Message::CloseCoverViewer)
+            .on_right_press(Message::CloseCoverViewer)
+            .interaction(iced::mouse::Interaction::Pointer);
+
+            let centered_art = container(art_frame)
+                .width(Length::Fill)
+                .height(Length::Fill)
+                .center_x(Length::Fill)
+                .center_y(Length::Fill);
+
+            view_stack = view_stack.push(iced::widget::opaque(stack![
+                dim_bg,
+                centered_art,
+            ]));
+        }
+
         view_stack.into()
+    }
+
+    fn mini_player_view(&self) -> Element<'_, Message> {
+        use iced::widget::{button, column, container, mouse_area, row, slider, stack, text, Space};
+        use crate::ui::{icons, theme};
+
+        let display_track = self.display_track();
+        let cover_handle = display_track
+            .and_then(|t| {
+                self.mini_player_cover
+                    .as_ref()
+                    .filter(|(id, v, _, _)| *id == t.id && *v == self.cover_cache_version)
+                    .map(|(_, _, h, _)| h.clone())
+            })
+            .or_else(|| self.get_display_cover())
+            .unwrap_or_else(icons::placeholder_handle);
+
+        let art_layer = container(
+            iced::widget::image(cover_handle)
+                .width(Length::Fill)
+                .height(Length::Fill)
+                .content_fit(iced::ContentFit::Cover),
+        )
+        .width(Length::Fill)
+        .height(Length::Fill)
+        .style(|_| iced::widget::container::Style {
+            background: Some(iced::Background::Color(theme::base())),
+            ..Default::default()
+        });
+
+        let mut layers = stack![art_layer];
+
+        if self.mini_player_hovered {
+            let fg_light = iced::Color::from_rgb(0.96, 0.96, 0.98);
+            let fg_muted = iced::Color::from_rgba(0.92, 0.92, 0.96, 0.72);
+
+            let (title_str, artist_str) = match display_track {
+                Some(t) => (t.title.clone(), t.artist.clone()),
+                None => ("omaTUNES".to_string(), "Nothing playing".to_string()),
+            };
+
+            let close_btn = button(
+                text(icons::ICON_TIMES)
+                    .font(icons::NERD_FONT_MONO)
+                    .size(14)
+                    .color(fg_light),
+            )
+            .on_press(Message::CloseMiniPlayer)
+            .padding([5, 8])
+            .style(move |_, status| {
+                let hovered = matches!(
+                    status,
+                    iced::widget::button::Status::Hovered | iced::widget::button::Status::Pressed
+                );
+                iced::widget::button::Style {
+                    background: Some(iced::Background::Color(if hovered {
+                        iced::Color::from_rgba(0.0, 0.0, 0.0, 0.65)
+                    } else {
+                        iced::Color::from_rgba(0.0, 0.0, 0.0, 0.35)
+                    })),
+                    text_color: if hovered { theme::red() } else { fg_light },
+                    border: iced::Border {
+                        radius: 6.0.into(),
+                        ..Default::default()
+                    },
+                    ..Default::default()
+                }
+            });
+
+            let top_bar = container(
+                row![
+                    column![
+                        text(title_str.clone())
+                            .font(icons::ui_font_for_bold(&title_str))
+                            .shaping(icons::shaping_for(&title_str))
+                            .size(14)
+                            .color(fg_light),
+                        text(artist_str.clone())
+                            .font(icons::ui_font_for(&artist_str))
+                            .shaping(icons::shaping_for(&artist_str))
+                            .size(11)
+                            .color(fg_muted),
+                    ]
+                    .spacing(2)
+                    .width(Length::Fill),
+                    Space::with_width(8),
+                    close_btn,
+                ]
+                .align_y(Alignment::Start),
+            )
+            .width(Length::Fill)
+            .padding([10, 12])
+            .style(|_| iced::widget::container::Style {
+                background: Some(iced::Background::Color(iced::Color::from_rgba(0.0, 0.0, 0.0, 0.62))),
+                ..Default::default()
+            });
+
+            let play_icon = match self.playback_state {
+                PlaybackState::Playing => icons::ICON_PAUSE,
+                _ => icons::ICON_PLAY,
+            };
+            let shuffle_color = if self.shuffle { theme::accent() } else { fg_muted };
+            let repeat_color = if self.repeat { theme::accent() } else { fg_muted };
+
+            let ctrl_btn = |icon: &'static str, size: u16, color: iced::Color, msg: Message| {
+                button(
+                    text(icon)
+                        .font(icons::NERD_FONT_MONO)
+                        .size(size)
+                        .color(color),
+                )
+                .on_press(msg)
+                .padding([6, 10])
+                .style(move |_, status| {
+                    let hovered = matches!(
+                        status,
+                        iced::widget::button::Status::Hovered | iced::widget::button::Status::Pressed
+                    );
+                    iced::widget::button::Style {
+                        background: if hovered {
+                            Some(iced::Background::Color(iced::Color::from_rgba(1.0, 1.0, 1.0, 0.14)))
+                        } else {
+                            None
+                        },
+                        text_color: color,
+                        border: iced::Border {
+                            radius: 6.0.into(),
+                            ..Default::default()
+                        },
+                        ..Default::default()
+                    }
+                })
+            };
+
+            let play_btn = button(
+                text(play_icon)
+                    .font(icons::NERD_FONT_MONO)
+                    .size(22)
+                    .color(theme::base()),
+            )
+            .on_press(Message::PlayPause)
+            .padding([8, 14])
+            .style(|_, status| {
+                let hovered = matches!(
+                    status,
+                    iced::widget::button::Status::Hovered | iced::widget::button::Status::Pressed
+                );
+                let bg = if hovered {
+                    theme::with_alpha(theme::accent(), 0.88)
+                } else {
+                    theme::accent()
+                };
+                iced::widget::button::Style {
+                    background: Some(iced::Background::Color(bg)),
+                    text_color: theme::base(),
+                    border: iced::Border {
+                        radius: 6.0.into(),
+                        ..Default::default()
+                    },
+                    ..Default::default()
+                }
+            });
+
+            let controls_row = row![
+                ctrl_btn(icons::ICON_SHUFFLE, 16, shuffle_color, Message::ToggleShuffle),
+                ctrl_btn(icons::ICON_PREV, 18, fg_light, Message::PreviousTrack),
+                play_btn,
+                ctrl_btn(icons::ICON_NEXT, 18, fg_light, Message::NextTrack),
+                ctrl_btn(icons::ICON_REPEAT, 16, repeat_color, Message::ToggleRepeat),
+            ]
+            .spacing(6)
+            .align_y(Alignment::Center);
+
+            let duration = self.duration;
+            let progress = if duration.is_zero() {
+                0.0
+            } else {
+                (self.position.as_secs_f64() / duration.as_secs_f64()).clamp(0.0, 1.0)
+            };
+            let fmt_dur = |d: Duration| {
+                let s = d.as_secs();
+                format!("{}:{:02}", s / 60, s % 60)
+            };
+
+            let timeline_row = row![
+                text(fmt_dur(self.position)).size(11).color(fg_muted),
+                slider(0.0..=1.0f64, progress, move |v| {
+                    Message::Seek(Duration::from_secs_f64(v * duration.as_secs_f64()))
+                })
+                .step(0.001)
+                .width(Length::Fill),
+                text(fmt_dur(duration)).size(11).color(fg_muted),
+            ]
+            .spacing(8)
+            .align_y(Alignment::Center);
+
+            let bottom_bar = container(
+                column![
+                    container(controls_row).width(Length::Fill).center_x(Length::Fill),
+                    timeline_row,
+                ]
+                .spacing(8)
+                .width(Length::Fill),
+            )
+            .width(Length::Fill)
+            .padding([10, 12])
+            .style(|_| iced::widget::container::Style {
+                background: Some(iced::Background::Color(iced::Color::from_rgba(0.0, 0.0, 0.0, 0.70))),
+                ..Default::default()
+            });
+
+            let overlay = container(
+                column![
+                    top_bar,
+                    Space::with_height(Length::Fill),
+                    bottom_bar,
+                ]
+                .width(Length::Fill)
+                .height(Length::Fill),
+            )
+            .width(Length::Fill)
+            .height(Length::Fill)
+            .style(|_| iced::widget::container::Style {
+                background: Some(iced::Background::Color(iced::Color::from_rgba(0.0, 0.0, 0.0, 0.22))),
+                ..Default::default()
+            });
+
+            layers = layers.push(overlay);
+        }
+
+        mouse_area(layers)
+            .on_enter(Message::MiniPlayerHover(true))
+            .on_exit(Message::MiniPlayerHover(false))
+            .into()
     }
 
     fn queue_popover_view(&self) -> Element<'_, Message> {
@@ -7718,10 +8374,14 @@ pub fn sort_tracks(tracks: &mut [Track], group_by: crate::db::GroupBy, sort_colu
                 let title_txt = text(track.title.clone())
                     .size(13)
                     .color(title_color)
+                    .font(crate::ui::icons::ui_font_for(&track.title))
+                    .shaping(crate::ui::icons::shaping_for(&track.title))
                     .width(Length::Fill);
                 let artist_txt = text(track.artist.clone())
                     .size(13)
                     .color(theme::subtext())
+                    .font(crate::ui::icons::ui_font_for(&track.artist))
+                    .shaping(crate::ui::icons::shaping_for(&track.artist))
                     .width(Length::Fill);
 
                 let info_col = column![title_txt, artist_txt]
@@ -7953,16 +8613,20 @@ pub fn sort_tracks(tracks: &mut [Track], group_by: crate::db::GroupBy, sort_colu
             iced::time::every(Duration::from_millis(100)).map(|_| Message::PollAudio),
             iced::time::every(Duration::from_secs(3)).map(|_| Message::CheckTheme),
             iced::time::every(Duration::from_secs(5)).map(|_| Message::FlushBuffers),
+            iced::window::close_events().map(Message::WindowClosed),
             iced::keyboard::on_key_press(|key, _mods| {
                 Some(Message::KeyPressed(key))
             }),
-            iced::event::listen_with(|event, _, _| {
+            iced::event::listen_with(|event, _, id| {
                 match event {
                     iced::Event::Keyboard(iced::keyboard::Event::ModifiersChanged(mods)) => {
                         Some(Message::ModifiersChanged(mods))
                     }
                     iced::Event::Window(iced::window::Event::Resized(size)) => {
-                        Some(Message::WindowResized(size.width as f32, size.height as f32))
+                        Some(Message::WindowResized(id, size.width as f32, size.height as f32))
+                    }
+                    iced::Event::Mouse(iced::mouse::Event::CursorLeft) => {
+                        Some(Message::WindowCursorLeft(id))
                     }
                     iced::Event::Mouse(iced::mouse::Event::CursorMoved { position }) => {
                         Some(Message::GlobalCursorMoved(position))
@@ -8567,10 +9231,59 @@ fn merge_song_order(manual_order: &[PathBuf], live_set: &[PathBuf]) -> Vec<PathB
     result
 }
 
+/// Samples the perceptual luminance of the top-right and bottom-right 20% patches
+/// of an encoded cover image so overlaid icons automatically flip between dark charcoal
+/// (on light artwork) and bright off-white (on dark artwork) with no box backdrop.
+fn cover_corner_is_light(bytes: &[u8]) -> (bool, bool) {
+    let Ok(img) = image::load_from_memory(bytes) else {
+        return (false, false);
+    };
+    let rgb = img.to_rgb8();
+    let (w, h) = rgb.dimensions();
+    if w == 0 || h == 0 {
+        return (false, false);
+    }
+    let avg_luma = |x0: u32, x1: u32, y0: u32, y1: u32| -> f32 {
+        let step_x = ((x1 - x0) / 8).max(1);
+        let step_y = ((y1 - y0) / 8).max(1);
+        let mut sum = 0.0f32;
+        let mut count = 0u32;
+        let mut y = y0;
+        while y < y1 {
+            let mut x = x0;
+            while x < x1 {
+                let p = rgb.get_pixel(x, y).0;
+                let luma = (0.2126 * p[0] as f32 + 0.7152 * p[1] as f32 + 0.0722 * p[2] as f32) / 255.0;
+                sum += luma;
+                count += 1;
+                x += step_x;
+            }
+            y += step_y;
+        }
+        if count == 0 { 0.0 } else { sum / count as f32 }
+    };
+    let rx0 = (w * 4) / 5;
+    let ty1 = (h / 5).max(1);
+    let by0 = (h * 4) / 5;
+    (avg_luma(rx0, w, 0, ty1) > 0.52, avg_luma(rx0, w, by0, h) > 0.52)
+}
+
+fn image_aspect_ratio(bytes: &[u8]) -> Option<f32> {
+    let reader = image::ImageReader::new(std::io::Cursor::new(bytes))
+        .with_guessed_format()
+        .ok()?;
+    let (w, h) = reader.into_dimensions().ok()?;
+    if h == 0 {
+        None
+    } else {
+        Some(w as f32 / h as f32)
+    }
+}
+
 // ── Ponto de entrada iced ─────────────────────────────────────────────────────
 
 pub fn run() -> iced::Result {
-    iced::application("omatunes", AppState::update, AppState::view)
+    iced::daemon(AppState::title, AppState::update, AppState::view)
         .subscription(AppState::subscription)
         .font(include_bytes!("../assets/JetBrainsMonoNerdFontMono-Regular.ttf"))
         .default_font(iced::Font {
@@ -8581,17 +9294,8 @@ pub fn run() -> iced::Result {
             stretch: iced::font::Stretch::Normal,
             style: iced::font::Style::Normal,
         })
-        .theme(|state: &AppState| state.iced_theme.clone())
-        .scale_factor(|state: &AppState| state.font_scale as f64)
-        .window(iced::window::Settings {
-            size: iced::Size::new(960.0, 640.0),
-            min_size: Some(iced::Size::new(700.0, 480.0)),
-            platform_specific: iced::window::settings::PlatformSpecific {
-                application_id: "omatunes".to_string(),
-                ..Default::default()
-            },
-            ..Default::default()
-        })
+        .theme(|state: &AppState, _window| state.iced_theme.clone())
+        .scale_factor(|state: &AppState, _window| state.font_scale as f64)
         .run_with(AppState::new)
 }
 
@@ -8607,6 +9311,7 @@ mod tests {
             path: PathBuf::from(format!("/music/{title}.mp3")),
             title: title.to_string(),
             artist: artist.to_string(),
+            album_artist: None,
             album: album.to_string(),
             album_id: 1,
             track_number: Some(track_no),

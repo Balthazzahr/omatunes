@@ -117,6 +117,17 @@ pub fn ui_font_for_bold(text: &str) -> iced::Font {
     }
 }
 
+/// Returns `Shaping::Advanced` (HarfRust/rustybuzz contextual shaping + Unicode bidi)
+/// whenever `text` contains non-ASCII characters (Arabic, Hebrew, Indic, Thai, Emoji, etc.),
+/// while keeping pure ASCII strings on `Shaping::Basic` for zero overhead.
+pub fn shaping_for(text: &str) -> iced::widget::text::Shaping {
+    if text.is_ascii() {
+        iced::widget::text::Shaping::Basic
+    } else {
+        iced::widget::text::Shaping::Advanced
+    }
+}
+
 /// UI font, family resolved from config at runtime.
 pub fn ui_font() -> iced::Font {
     let family = resolve_font_family(&crate::config::get().font_family);
@@ -188,6 +199,7 @@ pub const ICON_ARROW_UP:     &str = "\u{f062}";  // nf-fa-arrow_up
 pub const ICON_ARROW_LEFT:   &str = "\u{f060}";  // nf-fa-arrow_left
 pub const ICON_ARROW_RIGHT:  &str = "\u{f061}";  // nf-fa-arrow_right
 pub const ICON_COPY:         &str = "\u{f0c5}";  // nf-fa-copy
+pub const ICON_EXPAND:       &str = "\u{f065}";  // nf-fa-expand (maximize)
 pub const ICON_FIRE:         &str = "\u{f06d}";  // nf-fa-fire
 pub const ICON_GIFT:         &str = "\u{f06b}";  // nf-fa-gift
 
@@ -265,6 +277,40 @@ pub fn placeholder_handle() -> iced::widget::image::Handle {
             )
         })
         .clone()
+}
+
+/// Cached high-contrast monochrome omaTUNES emblem (transparent background)
+/// for overlaying directly on album art without a box backdrop.
+/// `dark_foreground = true` produces a dark charcoal glyph for light artwork;
+/// `dark_foreground = false` produces a bright off-white glyph for dark artwork.
+pub fn mini_player_icon_handle(dark_foreground: bool) -> iced::widget::image::Handle {
+    static DARK_HANDLE: OnceLock<iced::widget::image::Handle> = OnceLock::new();
+    static LIGHT_HANDLE: OnceLock<iced::widget::image::Handle> = OnceLock::new();
+
+    let build = |rgb: [u8; 3], alpha_scale: f32| -> iced::widget::image::Handle {
+        let raw = include_bytes!("../../assets/OmaTUNES NOTE.png");
+        if let Ok(img) = image::load_from_memory(raw) {
+            let resized = img.resize_exact(96, 96, image::imageops::FilterType::Lanczos3);
+            let mut rgba = resized.to_rgba8();
+            for px in rgba.pixels_mut() {
+                let a = px.0[3];
+                if a > 0 {
+                    let out_a = ((a as f32) * alpha_scale).min(255.0) as u8;
+                    px.0 = [rgb[0], rgb[1], rgb[2], out_a];
+                }
+            }
+            let (w, h) = rgba.dimensions();
+            iced::widget::image::Handle::from_rgba(w, h, rgba.into_raw())
+        } else {
+            iced::widget::image::Handle::from_bytes(raw.to_vec())
+        }
+    };
+
+    if dark_foreground {
+        DARK_HANDLE.get_or_init(|| build([28, 32, 44], 0.88)).clone()
+    } else {
+        LIGHT_HANDLE.get_or_init(|| build([242, 245, 250], 0.92)).clone()
+    }
 }
 
 #[cfg(test)]
