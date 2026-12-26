@@ -61,7 +61,15 @@ curl -L -o ~/.local/bin/omatunes https://github.com/Balthazzahr/omatunes/release
 chmod +x ~/.local/bin/omatunes
 ```
 
-**Prefer to build it yourself?**
+**Building from source with `mise` (recommended on Omarchy — installs binary, desktop entry, and icon):**
+```bash
+git clone https://github.com/Balthazzahr/omatunes
+cd omatunes
+mise run install
+```
+Other available `mise` tasks: `mise run build`, `mise run install-quickshell`, `mise run install-waybar`, `mise run install-all`, `mise run test`, and `mise run uninstall`.
+
+**Or build manually with `cargo`:**
 ```bash
 git clone https://github.com/Balthazzahr/omatunes
 cd omatunes
@@ -70,11 +78,17 @@ mkdir -p ~/.local/bin
 cp target/release/omatunes ~/.local/bin/omatunes
 ```
 
+To check which version is installed, run `omatunes --version`; `omatunes --help` lists the options. Both print and exit without opening the player.
+
 ### 2. Install the Waybar module (optional)
 
 If you want the Waybar integration — playback controls, track info, and listening stats right in your bar — copy the scripts over and make them executable:
 
 ```bash
+# With mise (from a clone)
+mise run install-waybar
+
+# Or manually
 mkdir -p ~/.local/bin/omatunes_scripts
 cp scripts/omatunes_text.py ~/.local/bin/omatunes_scripts/omatunes_text.py
 cp scripts/omatunes_volume.sh ~/.local/bin/omatunes_scripts/omatunes_volume.sh
@@ -94,20 +108,20 @@ omarchy plugin add https://github.com/Balthazzahr/omatunes.git --enable
 
 `--enable` asks which bar section to place it in and wires it into `~/.config/omarchy/shell.json`. Later upstream updates land with `omarchy plugin update omatunes`.
 
-**Standalone Quickshell / manual install** — run the automated installer script to copy the widget and pop-up card files into place:
+**Standalone Quickshell / manual install** — run via `mise` or the automated installer script to copy the widget and pop-up card files into place:
 
 ```bash
 # Clone or navigate to the repository
 git clone https://github.com/Balthazzahr/omatunes.git
 cd omatunes
-bash scripts/quickshell/install.sh
+mise run install-quickshell   # or: bash scripts/quickshell/install.sh
 ```
 
 For full details on enabling the plugin in Omarchy's `shell.json` or standalone Quickshell's `shell.qml`, see the [Quickshell Player Module section](#quickshell-player-module--omarchy-v4-bar-plugin) below.
 
 ### 4. Add omaTUNES to your app launcher (optional)
 
-Drop in a desktop entry and its icon, and omaTUNES shows up in your launcher — `Super + Space` on Omarchy, or the app grid on GNOME/KDE:
+Drop in a desktop entry and its icon, and omaTUNES shows up in your launcher — `Super + Space` on Omarchy, or the app grid on GNOME/KDE (already done automatically if you used `mise run install`):
 
 ```bash
 mkdir -p ~/.local/share/applications ~/.local/share/icons/hicolor/256x256/apps

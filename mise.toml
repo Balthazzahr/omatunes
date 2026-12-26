@@ -1,0 +1,45 @@
+[tasks.build]
+description = "Build the omaTUNES release binary"
+run = "cargo build --release --locked"
+
+[tasks.install]
+description = "Build and install omaTUNES binary, desktop entry, and icon"
+depends = ["build"]
+run = """
+mkdir -p "$HOME/.local/bin" "$HOME/.local/share/applications" "$HOME/.local/share/icons/hicolor/256x256/apps"
+cp target/release/omatunes "$HOME/.local/bin/omatunes"
+cp scripts/omatunes.desktop "$HOME/.local/share/applications/omatunes.desktop"
+cp assets/omatunes.png "$HOME/.local/share/icons/hicolor/256x256/apps/omatunes.png"
+echo "Installed omaTUNES to $HOME/.local/bin/omatunes"
+"""
+
+[tasks.install-quickshell]
+description = "Install the Quickshell / Omarchy v4 bar widget"
+run = "bash scripts/quickshell/install.sh"
+
+[tasks.install-waybar]
+description = "Install the Waybar integration scripts"
+run = """
+mkdir -p "$HOME/.local/bin/omatunes_scripts"
+cp scripts/omatunes_text.py "$HOME/.local/bin/omatunes_scripts/omatunes_text.py"
+cp scripts/omatunes_volume.sh "$HOME/.local/bin/omatunes_scripts/omatunes_volume.sh"
+chmod +x "$HOME/.local/bin/omatunes_scripts/omatunes_text.py" "$HOME/.local/bin/omatunes_scripts/omatunes_volume.sh"
+echo "Installed Waybar scripts to $HOME/.local/bin/omatunes_scripts"
+"""
+
+[tasks.install-all]
+description = "Build and install omaTUNES along with Quickshell and Waybar integrations"
+depends = ["install", "install-quickshell", "install-waybar"]
+
+[tasks.test]
+description = "Run the unit test suite"
+run = "cargo test --locked"
+
+[tasks.uninstall]
+description = "Remove installed omaTUNES binary, desktop entry, and icon (preserves config & data)"
+run = """
+rm -f "$HOME/.local/bin/omatunes" \
+      "$HOME/.local/share/applications/omatunes.desktop" \
+      "$HOME/.local/share/icons/hicolor/256x256/apps/omatunes.png"
+echo "Removed omaTUNES binary and desktop entry (your config in ~/.config/omatunes was preserved)"
+"""

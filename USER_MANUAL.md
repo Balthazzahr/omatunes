@@ -5,23 +5,51 @@ This is the full reference for OmaTUNES — where everything lives, how to do th
 If you just want to get playing, the short version is: point `music_dir` in your config at your music folder, launch the app, and everything else in here is here when you need it.
 
 **Contents**
-1. [Player Controls & Album Art](#player-controls--album-art)
-2. [Resizing the Player Section](#resizing-the-player-section)
-3. [Visualizer](#visualizer)
-4. [Live Lyrics](#live-lyrics)
-5. [Listening Statistics & Leaderboards](#listening-statistics--leaderboards)
-6. [Sidebar & Search](#sidebar--search)
-7. [Library View & Track Table](#library-view--track-table)
-8. [The Song Menu](#the-song-menu)
-9. [Now Playing / Up Next Queue](#now-playing--up-next-queue)
-10. [ID3 Tag Editor](#id3-tag-editor)
-11. [Lyrics Tab in the Tag Editor](#lyrics-tab-in-the-tag-editor)
-12. [Online Lookup Helpers](#online-lookup-helpers)
-13. [Playlists & Smart Playlists](#playlists--smart-playlists)
-14. [Theming](#theming)
-15. [Waybar Integration](#waybar-integration)
-16. [Quickshell Integration](#Quickshell-Player-Module) 
-17. [Keybinding Reference](#keybinding-reference)
+1. [Installation & CLI Options](#installation--cli-options)
+2. [Player Controls, Album Art & Mini Player](#player-controls--album-art)
+3. [Resizing the Player Section](#resizing-the-player-section)
+4. [Visualizer](#visualizer)
+5. [Live Lyrics](#live-lyrics)
+6. [Listening Statistics & Leaderboards](#listening-statistics--leaderboards)
+7. [Sidebar & Search](#sidebar--search)
+8. [Library View & Track Table](#library-view--track-table)
+9. [The Song Menu](#the-song-menu)
+10. [Now Playing / Up Next Queue](#now-playing--up-next-queue)
+11. [ID3 Tag Editor](#id3-tag-editor)
+12. [Lyrics Tab in the Tag Editor](#lyrics-tab-in-the-tag-editor)
+13. [Online Lookup Helpers](#online-lookup-helpers)
+14. [Playlists & Smart Playlists](#playlists--smart-playlists)
+15. [Theming](#theming)
+16. [Waybar Integration](#waybar-integration)
+17. [Quickshell Integration](#Quickshell-Player-Module)
+18. [Keybinding Reference](#keybinding-reference)
+
+---
+
+## Installation & CLI Options
+
+**With `mise` (recommended on Omarchy)** — builds the release binary and installs `omatunes`, the `.desktop` launcher entry, and the application icon in one step:
+
+```bash
+git clone https://github.com/Balthazzahr/omatunes.git
+cd omatunes
+mise run install
+```
+
+Additional `mise` tasks available from the repository root:
+- `mise run build` — compile the release binary (`cargo build --release --locked`)
+- `mise run install` — build and install the binary, desktop entry, and icon
+- `mise run install-quickshell` — install the Quickshell / Omarchy v4 bar widget
+- `mise run install-waybar` — install the Waybar scripts
+- `mise run install-all` — install omaTUNES along with both Quickshell and Waybar integrations
+- `mise run test` — run the Rust unit test suite
+- `mise run uninstall` — remove the installed binary and launcher entry (keeps `~/.config/omatunes`)
+
+**Manual install / pre-built binary:** You can also download the latest release binary from GitHub or run `cargo build --release` and copy `target/release/omatunes` to `~/.local/bin/omatunes` (see [README.md](README.md#install-instructions)).
+
+**CLI flags:**
+- `omatunes --version` (or `-V`) — prints the installed version and exits without opening a window
+- `omatunes --help` (or `-h`) — prints short usage information and exits
 
 ---
 
@@ -42,7 +70,11 @@ The player sits across the top of the window and handles everything about what's
 
 **Add to Playlist button** — next to the Like heart, this button opens the [Song Menu](#the-song-menu) for whatever's currently playing, so you can add it to a playlist, create a new playlist from it, or remove it from the playlist you're viewing — all without leaving the player.
 
-**Album art** — pulled from the track's embedded artwork first, falling back to a `cover.jpg`/`folder.png` sitting next to the file if there's no embedded art, and finally to a simple placeholder if neither exists. Click the artwork to jump back to the currently playing track's view.
+**Album art & Mini Player** — pulled from the track's embedded artwork first, falling back to a `cover.jpg`/`folder.png` sitting next to the file if there's no embedded art, and finally to a simple placeholder if neither exists.
+- Hover the album art in the main player to reveal two adaptive-contrast icons (dark on light artwork, light on dark artwork): a **Maximize** indicator in the top-right corner and an **omaTUNES Mini Player** button in the bottom-right corner.
+- Click the artwork to open it full-resolution in an in-window lightbox over a dimmed backdrop; click anywhere or press `Esc` to close it.
+- Click the **omaTUNES emblem** (bottom-right of the player cover on hover, or top-right of the full-resolution lightbox) to open the dedicated **`omaTUNES Mini`** window. Hovering over the mini player reveals Play/Pause, Previous, Next, Shuffle, Repeat, and a seekable timeline bar below the controls; moving the cursor away leaves pure edge-to-edge album artwork.
+- Click the song title in the main player to jump back to the currently playing track's album view.
 
 When nothing's loaded yet, the timeline just sits empty and the Like button disappears — hit play or double-click any track to get going.
 
@@ -187,9 +219,9 @@ Click the **Now Playing** tab (in the same row as Artists/Albums/Genres) to see 
 
 Edit metadata one track at a time, or in bulk across a whole selection.
 
-Every field (Title, Artist, Album, Genre, Track #, Disc #, Year, Cover Path, Lyrics) has its own checkbox — start typing in a field and its box checks itself automatically. Only checked fields get written when you save, so bulk-editing a stack of tracks won't accidentally overwrite something like the Title field across all of them.
+Every field (Title, Artist, Album Artist, Album, Genre, Track #, Disc #, Year, Cover Path, Lyrics) has its own checkbox — start typing in a field and its box checks itself automatically. Only checked fields get written when you save, so bulk-editing a stack of tracks won't accidentally overwrite something like the Title field across all of them.
 
-Typing in Artist, Album, or Genre brings up autocomplete suggestions pulled from your existing library — click one to fill the field and check its box in one motion. There's also an "Apply to Entire Album" option that grabs every track in the current album and applies your checked changes across all of them.
+Typing in Artist, Album Artist, Album, or Genre brings up autocomplete suggestions pulled from your existing library — click one to fill the field and check its box in one motion. There's also an "Apply to Entire Album" option that grabs every track in the current album and applies your checked changes across all of them. To group your Artists sidebar by Album Artist (falling back to Track Artist when blank), enable **Browse Artists by Album Artist** in **Settings → Library**.
 
 ---
 
@@ -269,7 +301,7 @@ OmaTUNES includes both a standalone **Quickshell Player Module** and a native **
 ```bash
 git clone https://github.com/Balthazzahr/omatunes.git
 cd omatunes
-bash scripts/quickshell/install.sh
+mise run install-quickshell   # or: bash scripts/quickshell/install.sh
 ```
 
 Running `install.sh` automatically detects your environment and copies the necessary files:
@@ -358,9 +390,9 @@ OmaTUNES includes a native **Quickshell** player module (`OmatunesWidget.qml` & 
 omarchy plugin add https://github.com/Balthazzahr/omatunes.git --enable
 ```
 
-**Fallback:** run the automated installer script included in the repository:
+**Fallback:** run via `mise` or the automated installer script included in the repository:
 ```bash
-./scripts/quickshell/install.sh
+mise run install-quickshell   # or: ./scripts/quickshell/install.sh
 ```
 
 Or manually copy the module files:
