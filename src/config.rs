@@ -123,6 +123,8 @@ pub struct Config {
     pub last_wrapped_auto_shown_year: Option<u32>,
     /// Most recent year for which the 5-day pre-Wrapped countdown auto-popped once
     pub last_wrapped_countdown_shown_year: Option<u32>,
+    /// Browse the Artists sidebar by Album Artist tag (falling back to Track Artist when empty)
+    pub browse_by_album_artist: bool,
 }
 
 impl Default for Config {
@@ -157,6 +159,7 @@ impl Default for Config {
             show_wrapped_on_new_year: true,
             last_wrapped_auto_shown_year: None,
             last_wrapped_countdown_shown_year: None,
+            browse_by_album_artist: false,
         }
     }
 }
@@ -335,6 +338,7 @@ font_family = "JetBrainsMono Nerd Font Mono"
         assert_eq!(cfg.visualizer_sensitivity, 1.0);
         assert_eq!(cfg.auto_scan.mode, "manual");
         assert_eq!(cfg.auto_scan.interval_minutes, 15);
+        assert!(!cfg.browse_by_album_artist);
     }
 
     /// An explicit chain round-trips through serialize/deserialize.

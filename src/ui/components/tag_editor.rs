@@ -14,6 +14,7 @@ pub fn view<'a>(
 ) -> Element<'a, Message> {
     let title_saved = state.just_saved.contains("title");
     let artist_saved = state.just_saved.contains("artist");
+    let album_artist_saved = state.just_saved.contains("album_artist");
     let album_saved = state.just_saved.contains("album");
     let cover_saved = state.just_saved.contains("cover");
     let lyrics_saved = state.just_saved.contains("lyrics");
@@ -43,6 +44,23 @@ pub fn view<'a>(
             .style(move |_: &iced::Theme, _: iced::widget::text_input::Status| iced::widget::text_input::Style {
                 background: iced::Background::Color(theme::base()),
                 border: iced::Border { color: if artist_saved { theme::green() } else { theme::surface0() }, width: if artist_saved { 1.5 } else { 1.0 }, radius: 4.0.into() },
+                icon: theme::overlay0(),
+                placeholder: theme::overlay0(),
+                value: theme::text(),
+                selection: theme::accent(),
+            })
+    )
+    .padding(iced::Padding { top: 0.0, right: 0.0, bottom: 2.0, left: 0.0 });
+
+    let album_artist_input = container(
+        text_input("Album Artist (optional)", &state.album_artist)
+            .id(iced::widget::text_input::Id::new("id3_album_artist"))
+            .on_input(Message::UpdateTagFieldAlbumArtist)
+            .font(crate::ui::icons::ui_font_for(&state.album_artist))
+            .padding(8)
+            .style(move |_: &iced::Theme, _: iced::widget::text_input::Status| iced::widget::text_input::Style {
+                background: iced::Background::Color(theme::base()),
+                border: iced::Border { color: if album_artist_saved { theme::green() } else { theme::surface0() }, width: if album_artist_saved { 1.5 } else { 1.0 }, radius: 4.0.into() },
                 icon: theme::overlay0(),
                 placeholder: theme::overlay0(),
                 value: theme::text(),
@@ -222,6 +240,7 @@ pub fn view<'a>(
     .size(16);
 
     let artist_suggestions = get_suggestions(&state.artist, unique_artists);
+    let album_artist_suggestions = get_suggestions(&state.album_artist, unique_artists);
     let album_suggestions = get_suggestions(&state.album, unique_albums);
 
     let tab_btn = |tab: crate::app::TagEditorTab, label: &'static str| {
@@ -299,6 +318,27 @@ pub fn view<'a>(
             .push(Space::with_height(2))
             .push(
                 row![
+                    checkbox("", state.apply_album_artist)
+                        .on_toggle(Message::ToggleTagFieldApplyAlbumArtist)
+                        .size(16),
+                    column![
+                        text("Album Artist").size(12).color(theme::subtext()),
+                        album_artist_input,
+                        if !album_artist_suggestions.is_empty() {
+                            iced::Element::from(column![
+                                Space::with_height(4),
+                                render_suggestions(&album_artist_suggestions, Message::UpdateTagFieldAlbumArtist)
+                            ])
+                        } else {
+                            iced::Element::from(Space::with_height(0))
+                        }
+                    ].width(Length::Fill),
+                    if album_artist_saved { iced::Element::from(iced::widget::text::Text::<iced::Theme>::new(crate::ui::icons::ICON_CHECK).font(crate::ui::icons::NERD_FONT_MONO).size(14).color(theme::green())) } else { iced::Element::from(Space::with_width(0)) },
+                ].align_y(Alignment::Center).spacing(6)
+            )
+            .push(Space::with_height(2))
+            .push(
+                row![
                     checkbox("", state.apply_album)
                         .on_toggle(Message::ToggleTagFieldApplyAlbum)
                         .size(16),
@@ -358,8 +398,8 @@ pub fn view<'a>(
                 };
                 let ghost_box = container(
                     row![
-                        text(genre_val.clone()).font(crate::ui::icons::ui_font_for(genre_val)).size(14).color(iced::Color::TRANSPARENT),
-                        text(ghost_suffix.clone()).font(crate::ui::icons::ui_font_for(&ghost_suffix)).size(14).color(theme::overlay0()),
+                        text(genre_val.clone()).font(crate::ui::icons::ui_font_for(genre_val)).shaping(crate::ui::icons::shaping_for(genre_val)).size(14).color(iced::Color::TRANSPARENT),
+                        text(ghost_suffix.clone()).font(crate::ui::icons::ui_font_for(&ghost_suffix)).shaping(crate::ui::icons::shaping_for(&ghost_suffix)).size(14).color(theme::overlay0()),
                     ].align_y(Alignment::Center)
                 )
                 .padding(8)
@@ -506,6 +546,7 @@ pub fn view<'a>(
                     text(format!("{} ({})", title, duration_str))
                         .size(13)
                         .font(crate::ui::icons::ui_font_for_bold(&title))
+                        .shaping(crate::ui::icons::shaping_for(&title))
                         .color(theme::accent())
                 ]
             ).push(Space::with_height(6));

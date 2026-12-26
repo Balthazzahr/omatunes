@@ -250,6 +250,20 @@ pub fn view<'a>(state: &'a SettingsState) -> Element<'a, Message> {
 
             panel = panel.push(Space::with_height(16));
             panel = panel.push(
+                checkbox("Browse Artists by Album Artist", state.browse_by_album_artist)
+                    .on_toggle(Message::SettingsBrowseByAlbumArtistChanged)
+                    .spacing(8)
+                    .size(16)
+            );
+            panel = panel.push(Space::with_height(4));
+            panel = panel.push(
+                text("Group the Artists sidebar by the Album Artist tag (falls back to Track Artist when empty). Rescan if you just updated existing files.")
+                    .size(11)
+                    .color(theme::overlay0())
+            );
+
+            panel = panel.push(Space::with_height(16));
+            panel = panel.push(
                 button(
                     row![
                         text(ICON_AUTO_SCAN).font(NERD_FONT_MONO).size(14),
@@ -685,11 +699,12 @@ pub fn view<'a>(state: &'a SettingsState) -> Element<'a, Message> {
                 }
             }
 
-            let sample_text = "English • 音楽 • 한글 • Привет • ♫ • \u{1F600}";
+            let sample_text = "English • 音楽 • 한글 • العربية • Привет • ♫ • \u{1F600}";
             let missing = crate::font_index::missing_scripts(sample_text, &state.font_family);
             let sample_render = container(
                 text(sample_text)
                     .font(crate::ui::icons::ui_font_for(sample_text))
+                    .shaping(crate::ui::icons::shaping_for(sample_text))
                     .size(15)
                     .color(theme::text())
             )
@@ -1380,6 +1395,7 @@ pub fn view<'a>(state: &'a SettingsState) -> Element<'a, Message> {
                                 text(subtitle.clone())
                                     .size(12)
                                     .font(crate::ui::icons::ui_font_for(&subtitle))
+                                    .shaping(crate::ui::icons::shaping_for(&subtitle))
                                     .color(theme::text()),
                             ]
                             .width(Length::Fill),
