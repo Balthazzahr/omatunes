@@ -187,6 +187,7 @@ pub fn view<'a>(state: &'a SettingsState) -> Element<'a, Message> {
         tab_button(ICON_FONT, "Fonts", SettingsTab::Fonts, state.selected_tab == SettingsTab::Fonts),
         tab_button(ICON_PALETTE, "Theme", SettingsTab::Theme, state.selected_tab == SettingsTab::Theme),
         tab_button(crate::ui::icons::ICON_VISUALIZER, "Visualizer", SettingsTab::Visualizer, state.selected_tab == SettingsTab::Visualizer),
+        tab_button(crate::ui::icons::ICON_CROWN, "Wrapped", SettingsTab::Wrapped, state.selected_tab == SettingsTab::Wrapped),
         tab_button(ICON_KEYBOARD, "Shortcuts", SettingsTab::Shortcuts, state.selected_tab == SettingsTab::Shortcuts),
     ]
     .spacing(4)
@@ -1301,6 +1302,134 @@ pub fn view<'a>(state: &'a SettingsState) -> Element<'a, Message> {
             .width(Length::Fill);
 
             scrollable(panel).height(Length::Fill).into()
+        }
+
+        SettingsTab::Wrapped => {
+            let mut panel = column![
+                section_header("omaTUNES Wrapped"),
+                Space::with_height(8),
+                text("Revisit your completed year-in-review stories any time. Each year unlocks automatically on January 1 after December 31 finishes.")
+                    .size(12)
+                    .font(crate::ui::icons::ui_font())
+                    .color(theme::subtext()),
+                Space::with_height(14),
+                checkbox("Automatically show Wrapped on New Year's Day (Jan 1–14)", state.show_wrapped_on_new_year)
+                    .on_toggle(Message::SettingsShowWrappedChanged)
+                    .size(16)
+                    .spacing(8),
+                Space::with_height(18),
+                field_label("Completed Years Archive"),
+                Space::with_height(10),
+            ]
+            .spacing(0);
+
+            if state.wrapped_years.is_empty() {
+                panel = panel.push(
+                    container(
+                        column![
+                            text("No completed years available yet.")
+                                .size(13)
+                                .font(ui_font_bold())
+                                .color(theme::text()),
+                            Space::with_height(4),
+                            text("Keep listening! Your current year's Wrapped will unlock automatically on January 1.")
+                                .size(12)
+                                .font(crate::ui::icons::ui_font())
+                                .color(theme::subtext()),
+                        ]
+                        .spacing(0),
+                    )
+                    .padding(14)
+                    .width(Length::Fill)
+                    .style(|_| iced::widget::container::Style {
+                        background: Some(iced::Background::Color(theme::surface0())),
+                        border: iced::Border {
+                            color: theme::overlay0(),
+                            width: 1.0,
+                            radius: 8.0.into(),
+                        },
+                        ..Default::default()
+                    }),
+                );
+            } else {
+                for item in &state.wrapped_years {
+                    let year = item.year;
+                    let hours = (item.total_minutes / 60.0).round() as u64;
+                    let subtitle = match (&item.top_artist, &item.top_track) {
+                        (Some(a), Some(t)) => format!("Top Artist: {a}  ·  #1 Track: {t}"),
+                        (Some(a), None) => format!("Top Artist: {a}"),
+                        _ => format!("{} plays recorded", item.total_plays),
+                    };
+
+                    let year_card = container(
+                        row![
+                            column![
+                                row![
+                                    text(format!("{year} Wrapped"))
+                                        .size(16)
+                                        .font(ui_font_bold())
+                                        .color(theme::accent()),
+                                    Space::with_width(10),
+                                    text(format!("{hours} hrs · {} plays", item.total_plays))
+                                        .size(12)
+                                        .font(crate::ui::icons::ui_font())
+                                        .color(theme::subtext()),
+                                ]
+                                .align_y(Alignment::Center),
+                                Space::with_height(4),
+                                text(subtitle.clone())
+                                    .size(12)
+                                    .font(crate::ui::icons::ui_font_for(&subtitle))
+                                    .color(theme::text()),
+                            ]
+                            .width(Length::Fill),
+                            Space::with_width(10),
+                            button(
+                                text("Top 100")
+                                    .size(12)
+                                    .font(ui_font_bold())
+                                    .color(theme::text()),
+                            )
+                            .on_press(Message::WrappedCreateTopPlaylist(year))
+                            .padding([6, 12])
+                            .style(theme::secondary_button),
+                            Space::with_width(6),
+                            button(
+                                text("View")
+                                    .size(12)
+                                    .font(ui_font_bold())
+                                    .color(theme::base()),
+                            )
+                            .on_press(Message::OpenWrapped(year))
+                            .padding([6, 14])
+                            .style(theme::primary_button),
+                        ]
+                        .align_y(Alignment::Center),
+                    )
+                    .padding([12, 14])
+                    .width(Length::Fill)
+                    .style(|_| iced::widget::container::Style {
+                        background: Some(iced::Background::Color(theme::surface0())),
+                        border: iced::Border {
+                            color: theme::overlay0(),
+                            width: 1.0,
+                            radius: 8.0.into(),
+                        },
+                        ..Default::default()
+                    });
+
+                    panel = panel.push(year_card).push(Space::with_height(10));
+                }
+            }
+
+            scrollable(column![panel].padding(iced::Padding {
+                top: 0.0,
+                right: 8.0,
+                bottom: 0.0,
+                left: 0.0,
+            }))
+            .height(Length::Fill)
+            .into()
         }
 
         SettingsTab::Shortcuts => {

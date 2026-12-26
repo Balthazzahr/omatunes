@@ -382,6 +382,27 @@ pub enum Message {
     CloseQueuePopover,
     FlushBuffers,
     CoverLoaded(i64, Option<Vec<u8>>),
+
+    // omaTUNES Wrapped
+    OpenWrapped(u32),
+    CloseWrapped,
+    OpenWrappedCountdown,
+    CloseWrappedCountdown,
+    WrappedCountdownTick,
+    LaunchWrappedAfterBurst(u32),
+    WrappedNextSlide,
+    WrappedPrevSlide,
+    WrappedGoToSlide(usize),
+    WrappedSetCountdownStep(usize),
+    WrappedTick,
+    WrappedToggleSoundtrack,
+    WrappedPlayTrack(PathBuf),
+    WrappedCreateTopPlaylist(u32),
+    WrappedSavePoster,
+    WrappedPosterSaved(Result<String, String>),
+    WrappedCopyPoster,
+    WrappedPosterCopied(Result<(), String>),
+    SettingsShowWrappedChanged(bool),
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -392,6 +413,7 @@ pub enum SettingsTab {
     Fonts,
     Theme,
     Visualizer,
+    Wrapped,
     Shortcuts,
 }
 
@@ -431,6 +453,8 @@ pub struct SettingsState {
     pub aurora_preset: usize,
     pub depth_warp_speed: f32,
     pub kaleidoscope_axes: usize,
+    pub show_wrapped_on_new_year: bool,
+    pub wrapped_years: Vec<crate::wrapped::WrappedYearOverview>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -707,6 +731,11 @@ pub struct AppState {
     pub achievements_cover_cache: std::sync::Mutex<std::collections::HashMap<String, iced::widget::image::Handle>>,
     pub achievements_items: Vec<AchievementItem>,
     pub is_scanning: bool,
+    pub show_wrapped: Option<crate::ui::views::wrapped::WrappedState>,
+    pub show_wrapped_countdown: Option<crate::ui::views::wrapped::WrappedCountdownState>,
+    pub wrapped_countdown: Option<crate::wrapped::WrappedCountdown>,
+    pub wrapped_banner_year: Option<u32>,
+    pub wrapped_available_years: Vec<u32>,
 }
 
 #[derive(Debug, Clone)]
@@ -1124,6 +1153,20 @@ impl AppState {
             achievements_cover_cache: std::sync::Mutex::new(std::collections::HashMap::new()),
             achievements_items: Vec::new(),
             is_scanning: true,
+            show_wrapped: None,
+            show_wrapped_countdown: None,
+            wrapped_countdown: {
+                let today = crate::wrapped::effective_today();
+                crate::stats::get(|db| crate::wrapped::active_countdown(db, today))
+            },
+            wrapped_banner_year: {
+                let today = crate::wrapped::effective_today();
+                crate::stats::get(|db| crate::wrapped::active_january_banner_year(db, today))
+            },
+            wrapped_available_years: {
+                let today = crate::wrapped::effective_today();
+                crate::stats::get(|db| crate::wrapped::available_completed_years(db, today))
+            },
         };
 
         if let Some(cached_tracks) = crate::library::load_cache() {
@@ -2192,7 +2235,8 @@ pub fn sort_tracks(tracks: &mut [Track], group_by: crate::db::GroupBy, sort_colu
                 // Auto-expire toasts older than 8 seconds
                 self.active_notifications.retain(|n| n.created_at.elapsed() < Duration::from_secs(8));
 
-                // Hourly check
+                // Hourly check (also detects midnight rollover into Jan 1 / Jan 15 for Wrapped)
+                let mut tasks = Vec::new();
                 let current_hour = {
                     use chrono::Timelike;
                     chrono::Local::now().hour()
@@ -2201,9 +2245,9 @@ pub fn sort_tracks(tracks: &mut [Track], group_by: crate::db::GroupBy, sort_colu
                     self.last_checked_hour = Some(current_hour);
                 } else if self.last_checked_hour != Some(current_hour) {
                     self.last_checked_hour = Some(current_hour);
+                    tasks.push(self.refresh_wrapped_availability(true));
                 }
 
-                let mut tasks = Vec::new();
                 while let Ok(event) = self.audio.event_rx.try_recv() {
                     match event {
                         AudioEvent::Progress { position, duration } => {
@@ -3755,7 +3799,7 @@ pub fn sort_tracks(tracks: &mut [Track], group_by: crate::db::GroupBy, sort_colu
                     });
                 }
 
-                Task::none()
+                self.refresh_wrapped_availability(true)
             }
 
             Message::RescanLibrary => {
@@ -4454,6 +4498,8 @@ pub fn sort_tracks(tracks: &mut [Track], group_by: crate::db::GroupBy, sort_colu
                     aurora_preset: cfg.aurora_preset,
                     depth_warp_speed: cfg.depth_warp_speed,
                     kaleidoscope_axes: cfg.kaleidoscope_axes,
+                    show_wrapped_on_new_year: cfg.show_wrapped_on_new_year,
+                    wrapped_years: crate::wrapped::get_year_overviews(&self.all_tracks),
                 });
                 self.show_shortcuts = false;
                 Task::none()
@@ -4473,6 +4519,39 @@ pub fn sort_tracks(tracks: &mut [Track], group_by: crate::db::GroupBy, sort_colu
                 let has_playlist_dialog = self.playlist_dialog.is_some();
                 let has_shortcuts = self.show_shortcuts;
                 let has_context_menu = self.show_context_menu.is_some();
+                let has_wrapped = self.show_wrapped.is_some();
+                let has_countdown = self.show_wrapped_countdown.is_some();
+
+                if has_countdown {
+                    match key {
+                        Key::Named(Named::Escape) | Key::Named(Named::Enter) => {
+                            let is_burst = self
+                                .show_wrapped_countdown
+                                .as_ref()
+                                .map(|c| c.days_remaining == 0)
+                                .unwrap_or(false);
+                            if !is_burst {
+                                return Task::done(Message::CloseWrappedCountdown);
+                            }
+                            return Task::none();
+                        }
+                        _ => return Task::none(),
+                    }
+                }
+
+                if has_wrapped {
+                    match key {
+                        Key::Named(Named::Escape) => return Task::done(Message::CloseWrapped),
+                        Key::Named(Named::ArrowRight) | Key::Named(Named::Enter) => {
+                            return Task::done(Message::WrappedNextSlide);
+                        }
+                        Key::Named(Named::ArrowLeft) => {
+                            return Task::done(Message::WrappedPrevSlide);
+                        }
+                        Key::Named(Named::Space) => return Task::done(Message::PlayPause),
+                        _ => return Task::none(),
+                    }
+                }
 
                 match key {
                     Key::Named(Named::Enter) => {
@@ -5342,6 +5421,8 @@ pub fn sort_tracks(tracks: &mut [Track], group_by: crate::db::GroupBy, sort_colu
                     aurora_preset: cfg.aurora_preset,
                     depth_warp_speed: cfg.depth_warp_speed,
                     kaleidoscope_axes: cfg.kaleidoscope_axes,
+                    show_wrapped_on_new_year: cfg.show_wrapped_on_new_year,
+                    wrapped_years: crate::wrapped::get_year_overviews(&self.all_tracks),
                 });
                 Task::none()
             }
@@ -5509,6 +5590,7 @@ pub fn sort_tracks(tracks: &mut [Track], group_by: crate::db::GroupBy, sort_colu
                     cfg.aurora_preset = state.aurora_preset;
                     cfg.depth_warp_speed = state.depth_warp_speed;
                     cfg.kaleidoscope_axes = state.kaleidoscope_axes;
+                    cfg.show_wrapped_on_new_year = state.show_wrapped_on_new_year;
                     
                     self.visualizer_sensitivity = state.visualizer_sensitivity;
                     self.ghost_trail_length = state.ghost_trail_length;
@@ -6276,6 +6358,398 @@ pub fn sort_tracks(tracks: &mut [Track], group_by: crate::db::GroupBy, sort_colu
                 self.show_context_menu = None;
                 Task::none()
             }
+
+            Message::SettingsShowWrappedChanged(val) => {
+                if let Some(ref mut state) = self.show_settings {
+                    state.show_wrapped_on_new_year = val;
+                }
+                Task::none()
+            }
+
+            Message::OpenWrapped(year) => {
+                self.show_settings = None;
+                self.show_period_breakdown = None;
+                self.breakdown_song_view = None;
+                self.show_context_menu = None;
+                self.show_queue_popover = false;
+
+                if let Some(snapshot) = crate::wrapped::load_or_build_wrapped(year, &self.all_tracks) {
+                    let wrapped_state = crate::ui::views::wrapped::WrappedState::new(snapshot);
+                    self.show_wrapped = Some(wrapped_state);
+                    self.start_wrapped_soundtrack_for_current()
+                } else {
+                    self.push_info_toast(
+                        "omaTUNES Wrapped".to_string(),
+                        format!("Not enough listening data recorded for {year} yet."),
+                    );
+                    Task::none()
+                }
+            }
+
+            Message::CloseWrapped => {
+                self.show_wrapped = None;
+                Task::none()
+            }
+
+            Message::OpenWrappedCountdown => {
+                if let Some(cd) = self.wrapped_countdown {
+                    let sim_mode = crate::wrapped::is_countdown_sim_enabled();
+                    self.show_wrapped_countdown = Some(
+                        crate::ui::views::wrapped::WrappedCountdownState::new(
+                            cd.target_year,
+                            cd.days_remaining,
+                            false,
+                            sim_mode,
+                        ),
+                    );
+                }
+                Task::none()
+            }
+
+            Message::CloseWrappedCountdown => {
+                let was_sim = self
+                    .show_wrapped_countdown
+                    .as_ref()
+                    .map(|c| c.sim_mode && c.days_remaining > 0)
+                    .unwrap_or(false);
+                self.show_wrapped_countdown = None;
+                if was_sim {
+                    // In simulation mode, clicking Done advances to the next countdown day!
+                    // On Dec 31 -> Jan 1, this triggers the Burst-Open Present -> Wrapped Slide 1!
+                    crate::wrapped::advance_sim_day();
+                    return self.refresh_wrapped_availability(true);
+                }
+                Task::none()
+            }
+
+            Message::WrappedCountdownTick => {
+                let burst_done_year = if let Some(ref mut cd) = self.show_wrapped_countdown {
+                    cd.tick = cd.tick.wrapping_add(1);
+                    if cd.days_remaining == 0
+                        && cd.tick >= crate::ui::views::wrapped::WrappedCountdownState::BURST_COMPLETE_TICK
+                    {
+                        Some(cd.target_year)
+                    } else {
+                        None
+                    }
+                } else {
+                    None
+                };
+                if let Some(year) = burst_done_year {
+                    return Task::done(Message::LaunchWrappedAfterBurst(year));
+                }
+                Task::none()
+            }
+
+            Message::LaunchWrappedAfterBurst(year) => {
+                self.show_wrapped_countdown = None;
+                Task::done(Message::OpenWrapped(year))
+            }
+
+            Message::WrappedNextSlide => {
+                let changed = if let Some(ref mut w) = self.show_wrapped {
+                    if w.drumroll_pending {
+                        // User clicked to unveil #1 — drop the drumroll and start #1's hook!
+                        w.drumroll_pending = false;
+                        w.slide_ticks = 0;
+                        w.poster_status = None;
+                        true
+                    } else {
+                        let cd_len = w.countdown_len_for_slide(w.slide_index);
+                        if cd_len > 0 && w.countdown_step + 1 < cd_len {
+                            w.countdown_step += 1;
+                            w.slide_ticks = 0;
+                            w.poster_status = None;
+                            if w.countdown_step + 1 == cd_len {
+                                // Pause on the #1 Drumroll screen until user clicks to reveal!
+                                // Do not switch soundtrack yet so #1 isn't spoiled early.
+                                w.drumroll_pending = true;
+                                false
+                            } else {
+                                w.drumroll_pending = false;
+                                true
+                            }
+                        } else if w.slide_index + 1 < crate::wrapped::WRAPPED_SLIDE_COUNT {
+                            w.slide_index += 1;
+                            w.countdown_step = 0;
+                            w.drumroll_pending = false;
+                            w.slide_ticks = 0;
+                            w.poster_status = None;
+                            true
+                        } else {
+                            false
+                        }
+                    }
+                } else {
+                    false
+                };
+                if changed {
+                    self.start_wrapped_soundtrack_for_current()
+                } else {
+                    Task::none()
+                }
+            }
+
+            Message::WrappedPrevSlide => {
+                let changed = if let Some(ref mut w) = self.show_wrapped {
+                    if w.drumroll_pending {
+                        w.drumroll_pending = false;
+                        w.countdown_step = w.countdown_step.saturating_sub(1);
+                        w.slide_ticks = 0;
+                        w.poster_status = None;
+                        true
+                    } else if w.countdown_len_for_slide(w.slide_index) > 0 && w.countdown_step > 0 {
+                        w.countdown_step -= 1;
+                        w.drumroll_pending = false;
+                        w.slide_ticks = 0;
+                        w.poster_status = None;
+                        true
+                    } else if w.slide_index > 0 {
+                        w.slide_index -= 1;
+                        let prev_cd_len = w.countdown_len_for_slide(w.slide_index);
+                        w.countdown_step = prev_cd_len.saturating_sub(1);
+                        w.drumroll_pending = false;
+                        w.slide_ticks = 0;
+                        w.poster_status = None;
+                        true
+                    } else {
+                        false
+                    }
+                } else {
+                    false
+                };
+                if changed {
+                    self.start_wrapped_soundtrack_for_current()
+                } else {
+                    Task::none()
+                }
+            }
+
+            Message::WrappedGoToSlide(idx) => {
+                let target = idx.min(crate::wrapped::WRAPPED_SLIDE_COUNT - 1);
+                let changed = if let Some(ref mut w) = self.show_wrapped {
+                    w.slide_index = target;
+                    w.countdown_step = 0;
+                    w.drumroll_pending = false;
+                    w.slide_ticks = 0;
+                    w.poster_status = None;
+                    true
+                } else {
+                    false
+                };
+                if changed {
+                    self.start_wrapped_soundtrack_for_current()
+                } else {
+                    Task::none()
+                }
+            }
+
+            Message::WrappedSetCountdownStep(step) => {
+                let changed = if let Some(ref mut w) = self.show_wrapped {
+                    let cd_len = w.countdown_len_for_slide(w.slide_index);
+                    if cd_len > 0 {
+                        w.countdown_step = step.min(cd_len - 1);
+                        w.drumroll_pending = false;
+                        w.slide_ticks = 0;
+                        true
+                    } else {
+                        false
+                    }
+                } else {
+                    false
+                };
+                if changed {
+                    self.start_wrapped_soundtrack_for_current()
+                } else {
+                    Task::none()
+                }
+            }
+
+            Message::WrappedTick => {
+                if let Some(ref mut w) = self.show_wrapped {
+                    w.tick = w.tick.wrapping_add(1);
+                    w.slide_ticks = w.slide_ticks.saturating_add(1);
+                }
+                if matches!(self.playback_state, PlaybackState::Playing)
+                    && self.right_panel_tab != Some(RightPanelTab::Visualizer)
+                {
+                    let raw = self.spectrum_analyzer.compute();
+                    for i in 0..crate::audio::spectrum::NUM_BANDS {
+                        let target = (raw[i] * self.visualizer_sensitivity).clamp(0.0, 1.0);
+                        self.spectrum_bands[i] = self.spectrum_bands[i] * 0.65 + target * 0.35;
+                    }
+                }
+                Task::none()
+            }
+
+            Message::WrappedToggleSoundtrack => {
+                let enabled = if let Some(ref mut w) = self.show_wrapped {
+                    w.soundtrack_enabled = !w.soundtrack_enabled;
+                    w.soundtrack_enabled
+                } else {
+                    return Task::none();
+                };
+                if enabled {
+                    if matches!(self.playback_state, PlaybackState::Paused) && self.current_track.is_some() {
+                        self.audio.send(AudioCommand::Resume);
+                        self.playback_state = PlaybackState::Playing;
+                        self.notify_mpris_track(PlaybackStatus::Playing);
+                        Task::none()
+                    } else {
+                        self.start_wrapped_soundtrack_for_current()
+                    }
+                } else {
+                    if matches!(self.playback_state, PlaybackState::Playing) {
+                        self.audio.send(AudioCommand::Pause);
+                        self.playback_state = PlaybackState::Paused;
+                        self.notify_mpris_track(PlaybackStatus::Paused);
+                    }
+                    Task::none()
+                }
+            }
+
+            Message::WrappedPlayTrack(path) => {
+                if let Some(ref mut w) = self.show_wrapped {
+                    w.soundtrack_enabled = true;
+                }
+                if let Some(track) = self.all_tracks.iter().find(|t| t.path == path).cloned() {
+                    let start = crate::wrapped::wrapped_hook_start_offset(track.duration);
+                    self.play_wrapped_preview_track(track, start, 1200)
+                } else {
+                    Task::none()
+                }
+            }
+
+            Message::WrappedCreateTopPlaylist(year) => {
+                let snap_opt = self
+                    .show_wrapped
+                    .as_ref()
+                    .filter(|w| w.snapshot.year == year)
+                    .map(|w| w.snapshot.clone())
+                    .or_else(|| crate::wrapped::load_or_build_wrapped(year, &self.all_tracks));
+
+                if let Some(snap) = snap_opt {
+                    let (name, count) = crate::wrapped::create_wrapped_playlist(&snap, &self.all_tracks);
+                    if let Some(ref mut w) = self.show_wrapped {
+                        if w.snapshot.year == year {
+                            w.playlist_created = Some((name.clone(), count));
+                        }
+                    }
+                    if count > 0 {
+                        self.push_info_toast(
+                            "Playlist Created".to_string(),
+                            format!("Saved **{}** with {} tracks.", name, count),
+                        );
+                    } else {
+                        self.push_info_toast(
+                            "Playlist Empty".to_string(),
+                            format!("No matching audio files found in your library for {year}."),
+                        );
+                    }
+                }
+                Task::none()
+            }
+
+            Message::WrappedSavePoster => {
+                if let Some(ref w) = self.show_wrapped {
+                    let palette = crate::ui::theme::current_palette();
+                    let svg = crate::wrapped::render_poster_svg(
+                        &w.snapshot,
+                        palette,
+                        w.hero_cover_bytes.as_deref(),
+                    );
+                    let default_name = format!("omatunes-wrapped-{}.png", w.snapshot.year);
+                    Task::perform(
+                        async move {
+                            let file = rfd::AsyncFileDialog::new()
+                                .set_file_name(&default_name)
+                                .add_filter("PNG Image", &["png"])
+                                .add_filter("SVG Vector", &["svg"])
+                                .save_file()
+                                .await;
+                            match file {
+                                Some(handle) => {
+                                    let path = handle.path().to_path_buf();
+                                    tokio::task::spawn_blocking(move || {
+                                        crate::wrapped::save_poster_file(&svg, &path)
+                                            .map(|written| written.display().to_string())
+                                    })
+                                    .await
+                                    .unwrap_or_else(|e| Err(format!("Export task failed: {e}")))
+                                }
+                                None => Err(String::new()),
+                            }
+                        },
+                        Message::WrappedPosterSaved,
+                    )
+                } else {
+                    Task::none()
+                }
+            }
+
+            Message::WrappedPosterSaved(res) => {
+                match res {
+                    Ok(path_str) => {
+                        if let Some(ref mut w) = self.show_wrapped {
+                            w.poster_status = Some(format!("Saved poster to {path_str}"));
+                        }
+                        self.push_info_toast(
+                            "Wrapped Poster Saved".to_string(),
+                            format!("Exported to {}", path_str),
+                        );
+                    }
+                    Err(e) if !e.is_empty() => {
+                        if let Some(ref mut w) = self.show_wrapped {
+                            w.poster_status = Some(e);
+                        }
+                    }
+                    Err(_) => {}
+                }
+                Task::none()
+            }
+
+            Message::WrappedCopyPoster => {
+                if let Some(ref w) = self.show_wrapped {
+                    let palette = crate::ui::theme::current_palette();
+                    let svg = crate::wrapped::render_poster_svg(
+                        &w.snapshot,
+                        palette,
+                        w.hero_cover_bytes.as_deref(),
+                    );
+                    Task::perform(
+                        async move {
+                            tokio::task::spawn_blocking(move || {
+                                crate::wrapped::copy_poster_to_clipboard(&svg)
+                            })
+                            .await
+                            .unwrap_or_else(|e| Err(format!("Copy failed: {e}")))
+                        },
+                        Message::WrappedPosterCopied,
+                    )
+                } else {
+                    Task::none()
+                }
+            }
+
+            Message::WrappedPosterCopied(res) => {
+                match res {
+                    Ok(()) => {
+                        if let Some(ref mut w) = self.show_wrapped {
+                            w.poster_status = Some("Poster copied to clipboard!".to_string());
+                        }
+                        self.push_info_toast(
+                            "Wrapped Poster Copied".to_string(),
+                            "Your Wrapped summary poster is on your clipboard.".to_string(),
+                        );
+                    }
+                    Err(e) => {
+                        if let Some(ref mut w) = self.show_wrapped {
+                            w.poster_status = Some(e);
+                        }
+                    }
+                }
+                Task::none()
+            }
         }
     }
 
@@ -6396,6 +6870,16 @@ pub fn sort_tracks(tracks: &mut [Track], group_by: crate::db::GroupBy, sort_colu
             } else {
                 view_stack = view_stack.push(crate::ui::views::player::period_breakdown_view(self));
             }
+        }
+
+        // omaTUNES Wrapped full-stage story overlay
+        if self.show_wrapped.is_some() {
+            view_stack = view_stack.push(crate::ui::views::wrapped::view(self));
+        }
+
+        // Pre-Wrapped 5-Day Countdown Present & New Year's Burst-Open overlay
+        if self.show_wrapped_countdown.is_some() {
+            view_stack = view_stack.push(crate::ui::views::wrapped::view_countdown(self));
         }
 
 
@@ -7495,6 +7979,16 @@ pub fn sort_tracks(tracks: &mut [Track], group_by: crate::db::GroupBy, sort_colu
             base_subs.push(iced::time::every(Duration::from_millis(33)).map(|_| Message::PollSpectrum));
         }
 
+        if self.show_wrapped.is_some() {
+            base_subs.push(iced::time::every(Duration::from_millis(33)).map(|_| Message::WrappedTick));
+        }
+
+        if self.show_wrapped_countdown.is_some() {
+            base_subs.push(
+                iced::time::every(Duration::from_millis(33)).map(|_| Message::WrappedCountdownTick),
+            );
+        }
+
         let mut subs = vec![Subscription::batch(base_subs)];
 
         if self.dragging_sidebar {
@@ -7828,6 +8322,134 @@ pub fn sort_tracks(tracks: &mut [Track], group_by: crate::db::GroupBy, sort_colu
         } else {
             Task::none()
         }
+    }
+
+    fn push_info_toast(&mut self, title: String, message: String) {
+        if !crate::config::get().show_toasts {
+            return;
+        }
+        self.next_notification_id += 1;
+        self.active_notifications.push(StatsNotification {
+            id: self.next_notification_id,
+            title,
+            message,
+            created_at: std::time::Instant::now(),
+            kind: ToastKind::LibraryUpdate,
+            artist_name: None,
+            positions_climbed: 0,
+            overtaken_artists: Vec::new(),
+        });
+    }
+
+    fn play_wrapped_preview_track(
+        &mut self,
+        mut track: Track,
+        start_pos: Duration,
+        fade_ms: u32,
+    ) -> Task<Message> {
+        if let Some(t) = self.all_tracks.iter().find(|t| t.path == track.path) {
+            track.liked = t.liked;
+        }
+        let cover_data = load_cover(&track.path);
+        let track = Track { cover_data, ..track };
+        self.audio.send(AudioCommand::PlayAtWithFade {
+            path: track.path.clone(),
+            start_pos,
+            fade_ms,
+        });
+        self.audio.send(AudioCommand::SetVolume(self.volume));
+        self.current_track = Some(track.clone());
+        self.selected_track = Some(track.clone());
+        self.playback_state = PlaybackState::Playing;
+        self.position = start_pos;
+        self.duration = track.duration;
+        self.last_accumulated_position = start_pos;
+        self.last_mpris_pos_sent = Some(start_pos);
+        self.current_track_play_counted = false;
+        self.notify_mpris_track(PlaybackStatus::Playing);
+        Task::none()
+    }
+
+    fn start_wrapped_soundtrack_for_current(&mut self) -> Task<Message> {
+        let target_path = match self.show_wrapped.as_ref() {
+            Some(w) if w.soundtrack_enabled => w.featured_track_for_current(),
+            _ => return Task::none(),
+        };
+        let Some(path) = target_path else {
+            return Task::none();
+        };
+        // Avoid restarting the song if it is already playing for this slide group
+        if matches!(self.playback_state, PlaybackState::Playing)
+            && self.current_track.as_ref().map(|t| &t.path) == Some(&path)
+        {
+            return Task::none();
+        }
+        if let Some(track) = self.all_tracks.iter().find(|t| t.path == path).cloned() {
+            let start = crate::wrapped::wrapped_hook_start_offset(track.duration);
+            self.play_wrapped_preview_track(track, start, 1500)
+        } else {
+            Task::none()
+        }
+    }
+
+    fn refresh_wrapped_availability(&mut self, allow_auto_open: bool) -> Task<Message> {
+        let today = crate::wrapped::effective_today();
+        let (countdown, banner, years) = crate::stats::get(|db| {
+            (
+                crate::wrapped::active_countdown(db, today),
+                crate::wrapped::active_january_banner_year(db, today),
+                crate::wrapped::available_completed_years(db, today),
+            )
+        });
+        self.wrapped_countdown = countdown;
+        self.wrapped_banner_year = banner;
+        self.wrapped_available_years = years;
+
+        if allow_auto_open
+            && self.show_wrapped.is_none()
+            && self.show_wrapped_countdown.is_none()
+            && self.show_settings.is_none()
+            && self.show_tag_editor.is_none()
+            && !self.all_tracks.is_empty()
+        {
+            let mut cfg = crate::config::get();
+
+            // 1. Dec 27–31: Auto-pop the countdown present ONCE per year on first launch!
+            let auto_cd = crate::stats::get(|db| {
+                crate::wrapped::should_auto_present_countdown(db, &cfg, today)
+            });
+            if let Some(cd) = auto_cd {
+                cfg.last_wrapped_countdown_shown_year = Some(cd.target_year);
+                crate::config::save(cfg);
+                let sim_mode = crate::wrapped::is_countdown_sim_enabled();
+                self.show_wrapped_countdown = Some(
+                    crate::ui::views::wrapped::WrappedCountdownState::new(
+                        cd.target_year,
+                        cd.days_remaining,
+                        true,
+                        sim_mode,
+                    ),
+                );
+                return Task::none();
+            }
+
+            // 2. Jan 1–14: Auto-play the Burst-Open Present -> auto-transition into Wrapped Slide 1!
+            let auto_year = crate::stats::get(|db| {
+                crate::wrapped::should_auto_present_wrapped(db, &cfg, today)
+            });
+            if let Some(year) = auto_year {
+                cfg.last_wrapped_auto_shown_year = Some(year);
+                crate::config::save(cfg);
+                let sim_mode = crate::wrapped::is_countdown_sim_enabled();
+                self.show_wrapped_countdown = Some(
+                    crate::ui::views::wrapped::WrappedCountdownState::new(
+                        year, 0, false, sim_mode,
+                    ),
+                );
+                return Task::none();
+            }
+        }
+        Task::none()
     }
 }
 

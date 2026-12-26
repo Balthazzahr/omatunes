@@ -1872,7 +1872,12 @@ fn track_list_view(state: &AppState) -> Element<'_, Message> {
             })
     );
 
-    let content_area: Element<'_, Message> = stack![
+    // Conspicuous Pre-Wrapped 5-Day Countdown (Dec 27–31) OR Jan 1–14 Wrapped floating pill next to Stats & Settings
+    let has_wrapped_corner_pill =
+        state.wrapped_countdown.is_some() || state.wrapped_banner_year.is_some();
+    let group_by_right_offset = if has_wrapped_corner_pill { 276.0 } else { 116.0 };
+
+    let mut overlay_stack = stack![
         content_area,
         container(now_playing_floating_control)
             .width(Length::Fill)
@@ -1891,7 +1896,7 @@ fn track_list_view(state: &AppState) -> Element<'_, Message> {
             .height(Length::Fill)
             .align_x(iced::alignment::Horizontal::Right)
             .align_y(iced::alignment::Vertical::Bottom)
-            .padding(iced::Padding { top: 0.0, right: 116.0, bottom: 12.0, left: 0.0 }),
+            .padding(iced::Padding { top: 0.0, right: group_by_right_offset, bottom: 12.0, left: 0.0 }),
         container(floating_stats_control)
             .width(Length::Fill)
             .height(Length::Fill)
@@ -1904,10 +1909,199 @@ fn track_list_view(state: &AppState) -> Element<'_, Message> {
             .align_x(iced::alignment::Horizontal::Right)
             .align_y(iced::alignment::Vertical::Bottom)
             .padding(iced::Padding { top: 0.0, right: 12.0, bottom: 12.0, left: 0.0 }),
-    ]
-    .width(Length::Fill)
-    .height(Length::Fill)
-    .into();
+    ];
+
+    if let Some(cd) = state.wrapped_countdown {
+        let gold = iced::Color::from_rgb(0.98, 0.80, 0.28);
+        let pill_col = if cd.days_remaining <= 1 { gold } else { theme::accent() };
+        let cd_label = if cd.days_remaining == 1 {
+            "1 day to go!".to_string()
+        } else {
+            format!("{} days to go", cd.days_remaining)
+        };
+        let cd_tooltip_text = if cd.days_remaining == 1 {
+            "1 day until your present bursts open!".to_string()
+        } else {
+            format!("{} days until your present unwraps...", cd.days_remaining)
+        };
+
+        let cd_btn = button(
+            container(
+                row![
+                    text(crate::ui::icons::ICON_GIFT)
+                        .font(crate::ui::icons::NERD_FONT_MONO)
+                        .size(16)
+                        .color(pill_col),
+                    Space::with_width(8),
+                    text(cd_label)
+                        .font(crate::ui::icons::ui_font_bold())
+                        .size(13),
+                ]
+                .align_y(Alignment::Center),
+            )
+            .height(Length::Fill)
+            .center_x(Length::Fill)
+            .center_y(Length::Fill)
+            .padding([0, 10]),
+        )
+        .on_press(Message::OpenWrappedCountdown)
+        .width(144.0)
+        .height(36.0)
+        .padding(0)
+        .style(move |_theme: &iced::Theme, status: iced::widget::button::Status| {
+            let is_hovered = status == iced::widget::button::Status::Hovered
+                || status == iced::widget::button::Status::Pressed;
+            iced::widget::button::Style {
+                background: Some(iced::Background::Color(if is_hovered {
+                    theme::with_alpha(pill_col, 0.16)
+                } else {
+                    iced::Color::TRANSPARENT
+                })),
+                border: iced::Border {
+                    radius: 6.0.into(),
+                    ..Default::default()
+                },
+                text_color: if is_hovered { pill_col } else { theme::text() },
+                ..Default::default()
+            }
+        });
+
+        let cd_tooltip = tooltip(
+            cd_btn,
+            text(cd_tooltip_text).size(12).color(theme::text()),
+            iced::widget::tooltip::Position::Top,
+        )
+        .gap(4.0)
+        .style(|_theme: &iced::Theme| iced::widget::container::Style {
+            background: Some(iced::Background::Color(theme::surface0())),
+            border: iced::Border {
+                color: theme::overlay0(),
+                width: 1.0,
+                radius: 4.0.into(),
+            },
+            ..Default::default()
+        });
+
+        let floating_cd_control = mouse_area(
+            container(cd_tooltip)
+                .padding(4)
+                .style(move |_: &iced::Theme| iced::widget::container::Style {
+                    background: Some(iced::Background::Color(theme::mantle())),
+                    border: iced::Border {
+                        color: pill_col,
+                        width: 1.5,
+                        radius: 6.0.into(),
+                    },
+                    shadow: iced::Shadow {
+                        color: iced::Color::from_rgba(0.0, 0.0, 0.0, 0.3),
+                        offset: [0.0, 2.0].into(),
+                        blur_radius: 6.0,
+                    },
+                    ..Default::default()
+                }),
+        );
+
+        overlay_stack = overlay_stack.push(
+            container(floating_cd_control)
+                .width(Length::Fill)
+                .height(Length::Fill)
+                .align_x(iced::alignment::Horizontal::Right)
+                .align_y(iced::alignment::Vertical::Bottom)
+                .padding(iced::Padding { top: 0.0, right: 116.0, bottom: 12.0, left: 0.0 }),
+        );
+    } else if let Some(wrapped_year) = state.wrapped_banner_year {
+        let wrapped_btn = button(
+            container(
+                row![
+                    text(crate::ui::icons::ICON_CROWN)
+                        .font(crate::ui::icons::NERD_FONT_MONO)
+                        .size(16)
+                        .color(theme::accent()),
+                    Space::with_width(8),
+                    text(format!("{wrapped_year} Wrapped"))
+                        .font(crate::ui::icons::ui_font_bold())
+                        .size(13),
+                ]
+                .align_y(Alignment::Center),
+            )
+            .height(Length::Fill)
+            .center_x(Length::Fill)
+            .center_y(Length::Fill)
+            .padding([0, 10]),
+        )
+        .on_press(Message::OpenWrapped(wrapped_year))
+        .width(144.0)
+        .height(36.0)
+        .padding(0)
+        .style(move |_theme: &iced::Theme, status: iced::widget::button::Status| {
+            let is_hovered = status == iced::widget::button::Status::Hovered
+                || status == iced::widget::button::Status::Pressed;
+            iced::widget::button::Style {
+                background: Some(iced::Background::Color(if is_hovered {
+                    theme::with_alpha(theme::accent(), 0.16)
+                } else {
+                    iced::Color::TRANSPARENT
+                })),
+                border: iced::Border {
+                    radius: 6.0.into(),
+                    ..Default::default()
+                },
+                text_color: if is_hovered { theme::accent() } else { theme::text() },
+                ..Default::default()
+            }
+        });
+
+        let wrapped_tooltip = tooltip(
+            wrapped_btn,
+            text(format!("Open Your {wrapped_year} omaTUNES Wrapped"))
+                .size(12)
+                .color(theme::text()),
+            iced::widget::tooltip::Position::Top,
+        )
+        .gap(4.0)
+        .style(|_theme: &iced::Theme| iced::widget::container::Style {
+            background: Some(iced::Background::Color(theme::surface0())),
+            border: iced::Border {
+                color: theme::overlay0(),
+                width: 1.0,
+                radius: 4.0.into(),
+            },
+            ..Default::default()
+        });
+
+        let floating_wrapped_control = mouse_area(
+            container(wrapped_tooltip)
+                .padding(4)
+                .style(move |_: &iced::Theme| iced::widget::container::Style {
+                    background: Some(iced::Background::Color(theme::mantle())),
+                    border: iced::Border {
+                        color: theme::accent(),
+                        width: 1.5,
+                        radius: 6.0.into(),
+                    },
+                    shadow: iced::Shadow {
+                        color: iced::Color::from_rgba(0.0, 0.0, 0.0, 0.3),
+                        offset: [0.0, 2.0].into(),
+                        blur_radius: 6.0,
+                    },
+                    ..Default::default()
+                }),
+        );
+
+        overlay_stack = overlay_stack.push(
+            container(floating_wrapped_control)
+                .width(Length::Fill)
+                .height(Length::Fill)
+                .align_x(iced::alignment::Horizontal::Right)
+                .align_y(iced::alignment::Vertical::Bottom)
+                .padding(iced::Padding { top: 0.0, right: 116.0, bottom: 12.0, left: 0.0 }),
+        );
+    }
+
+    let content_area: Element<'_, Message> = overlay_stack
+        .width(Length::Fill)
+        .height(Length::Fill)
+        .into();
 
     column![
         filter_options,

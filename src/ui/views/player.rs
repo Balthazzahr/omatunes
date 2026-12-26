@@ -1074,7 +1074,7 @@ pub fn period_breakdown_view(state: &crate::app::AppState) -> Element<'_, Messag
     .spacing(0)
     .width(Length::Fill);
 
-    let tab_selector = row![
+    let mut tab_selector = row![
         button(
             text("Leaderboards")
                 .font(crate::ui::icons::ui_font_bold())
@@ -1111,6 +1111,46 @@ pub fn period_breakdown_view(state: &crate::app::AppState) -> Element<'_, Messag
             }
         }),
     ].align_y(Alignment::Center);
+
+    if let Some(&latest_year) = state.wrapped_available_years.first() {
+        tab_selector = tab_selector
+            .push(Space::with_width(12))
+            .push(
+                button(
+                    row![
+                        text(crate::ui::icons::ICON_CROWN)
+                            .font(crate::ui::icons::NERD_FONT_MONO)
+                            .size(16)
+                            .color(theme::accent()),
+                        Space::with_width(6),
+                        text(format!("{latest_year} Wrapped"))
+                            .font(crate::ui::icons::ui_font_bold())
+                            .size(17)
+                            .color(theme::accent()),
+                    ]
+                    .align_y(Alignment::Center),
+                )
+                .on_press(Message::OpenWrapped(latest_year))
+                .padding([4, 12])
+                .style(|_, status| {
+                    let is_hovered = status == iced::widget::button::Status::Hovered;
+                    iced::widget::button::Style {
+                        background: Some(iced::Background::Color(if is_hovered {
+                            theme::with_alpha(theme::accent(), 0.22)
+                        } else {
+                            theme::with_alpha(theme::accent(), 0.12)
+                        })),
+                        text_color: theme::accent(),
+                        border: iced::Border {
+                            color: theme::with_alpha(theme::accent(), 0.5),
+                            width: 1.0,
+                            radius: 6.0.into(),
+                        },
+                        ..Default::default()
+                    }
+                }),
+            );
+    }
 
     let main_body: Element<'_, Message> = if state.stats_modal_tab == crate::app::StatsModalTab::Leaderboard {
         column![
