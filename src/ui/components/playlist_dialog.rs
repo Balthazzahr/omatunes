@@ -42,7 +42,7 @@ pub fn view(state: &PlaylistDialogState) -> Element<'static, Message> {
             content = content.push(text("Name").size(12).color(theme::subtext()))
                 .push(name_input)
                 .push(Space::with_height(8))
-                .push(text(format!("Song: {}", track.title)).size(11).color(theme::overlay0()).font(icons::ui_font_for(&track.title)))
+                .push(text(format!("Song: {}", track.title)).size(11).color(theme::overlay0()).font(icons::ui_font_for(&track.title)).shaping(icons::shaping_for(&track.title)))
                 .push(Space::with_height(16));
         }
         PlaylistDialogMode::AddTrack(_) => {
@@ -57,6 +57,7 @@ pub fn view(state: &PlaylistDialogState) -> Element<'static, Message> {
                     Message::PlaylistDialogSelect,
                 )
                 .font(icons::ui_font_for(&current_selection))
+                .text_shaping(iced::widget::text::Shaping::Advanced)
                 .padding(8)
                 .width(402);
 
