@@ -185,7 +185,11 @@ pub const ICON_GLOBE:         &str = "\u{f0ac}";  // nf-fa-globe
 
 // Toast / milestone icons
 pub const ICON_ARROW_UP:     &str = "\u{f062}";  // nf-fa-arrow_up
+pub const ICON_ARROW_LEFT:   &str = "\u{f060}";  // nf-fa-arrow_left
+pub const ICON_ARROW_RIGHT:  &str = "\u{f061}";  // nf-fa-arrow_right
+pub const ICON_COPY:         &str = "\u{f0c5}";  // nf-fa-copy
 pub const ICON_FIRE:         &str = "\u{f06d}";  // nf-fa-fire
+pub const ICON_GIFT:         &str = "\u{f06b}";  // nf-fa-gift
 
 // Table sort icons (FontAwesome — always in Nerd Fonts)
 pub const ICON_SORT_UP:      &str = "\u{f0de}";  // nf-fa-sort_asc / caret up

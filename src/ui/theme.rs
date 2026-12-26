@@ -212,6 +212,10 @@ pub fn load_system_theme() {
     let _ = palette_mutex();
 }
 
+pub fn current_palette() -> Palette {
+    *palette_mutex().lock().unwrap()
+}
+
 pub fn apply_palette(new_palette: Palette) {
     *palette_mutex().lock().unwrap() = new_palette;
 }

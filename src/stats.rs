@@ -47,6 +47,21 @@ pub struct RankChange {
 pub type YearlyStats = DayStats;
 
 #[derive(Serialize, Deserialize, Debug, Clone, Default)]
+#[serde(default)]
+pub struct YearlyExtras {
+    /// Listening minutes broken down by local hour of day (0..=23)
+    pub hourly_minutes: Vec<f64>,
+    /// Per-month (1..=12) artist listening minutes for Musical Seasons
+    pub monthly_artist_minutes: HashMap<u32, HashMap<String, f64>>,
+    /// Per-month (1..=12) genre listening minutes for Musical Seasons
+    pub monthly_genre_minutes: HashMap<u32, HashMap<String, f64>>,
+    /// First track played during the year: (path, "YYYY-MM-DD")
+    pub first_track: Option<(PathBuf, String)>,
+    /// Most recent / final track played during the year: (path, "YYYY-MM-DD")
+    pub last_track: Option<(PathBuf, String)>,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone, Default)]
 pub struct StatsDb {
     pub daily_buckets: HashMap<String, DayStats>, // Key: "YYYY-MM-DD"
     // Legacy counters from waybar_omatunes_session.pkl before day-bucket tracking
@@ -114,6 +129,11 @@ pub struct StatsDb {
     pub previous_genre_ranks: HashMap<String, usize>,
     #[serde(default)]
     pub viewed_rank_changes: HashSet<String>,
+    // Future-proof yearly extras (24h clock, monthly seasons, bookends) & frozen Wrapped snapshots
+    #[serde(default)]
+    pub yearly_extras: HashMap<u32, YearlyExtras>,
+    #[serde(default)]
+    pub wrapped_snapshots: HashMap<u32, crate::wrapped::WrappedSnapshot>,
 }
 
 impl StatsDb {
@@ -534,6 +554,9 @@ pub fn add_playback_time(artist: &str, album: &str, genre: &str, secs: f64) -> (
         // 2. Yearly bucket accumulation
         let yr_stats = db.yearly_buckets.entry(current_year).or_default();
         yr_stats.total_minutes += minutes;
+        if session_mins > yr_stats.longest_session_minutes {
+            yr_stats.longest_session_minutes = session_mins;
+        }
 
         let yr_artist_entry = yr_stats.artist_minutes.entry(artist.to_string()).or_default();
         *yr_artist_entry += minutes;
@@ -551,6 +574,43 @@ pub fn add_playback_time(artist: &str, album: &str, genre: &str, secs: f64) -> (
             let clean_genre = if genre.trim().is_empty() { "Unknown" } else { genre.trim() };
             let yr_genre_entry = yr_stats.genre_minutes.entry(clean_genre.to_string()).or_default();
             *yr_genre_entry += minutes;
+        }
+
+        // 2b. Yearly extras (24h listening clock + monthly season rollup)
+        {
+            use chrono::Timelike;
+            let hour_idx = (now_dt.hour() as usize).min(23);
+            let month_num = now_dt.date_naive().month();
+            let extras = db.yearly_extras.entry(current_year).or_default();
+            if extras.hourly_minutes.len() != 24 {
+                extras.hourly_minutes.resize(24, 0.0);
+            }
+            extras.hourly_minutes[hour_idx] += minutes;
+            *extras
+                .monthly_artist_minutes
+                .entry(month_num)
+                .or_default()
+                .entry(artist.to_string())
+                .or_default() += minutes;
+            if genre.contains("; ") {
+                for g in genre.split("; ") {
+                    let clean = if g.trim().is_empty() { "Unknown" } else { g.trim() };
+                    *extras
+                        .monthly_genre_minutes
+                        .entry(month_num)
+                        .or_default()
+                        .entry(clean.to_string())
+                        .or_default() += minutes;
+                }
+            } else {
+                let clean_genre = if genre.trim().is_empty() { "Unknown" } else { genre.trim() };
+                *extras
+                    .monthly_genre_minutes
+                    .entry(month_num)
+                    .or_default()
+                    .entry(clean_genre.to_string())
+                    .or_default() += minutes;
+            }
         }
 
         detect_all_time_rank_changes(db);
@@ -676,6 +736,17 @@ pub fn backfill_album_data(tracks: &[crate::library::models::Track]) {
 
 pub fn backfill_achievements(tracks: &[crate::library::models::Track]) {
     write(|db| {
+        // Preserve existing earn dates so historical real timestamps aren't wiped on rescan
+        let existing_dates: HashMap<(String, String, String), String> = db
+            .earned_achievements
+            .iter()
+            .map(|a| {
+                (
+                    (a.entity_type.clone(), a.entity_name.clone(), a.tier.clone()),
+                    a.date_earned.clone(),
+                )
+            })
+            .collect();
         db.earned_achievements.clear();
 
         // 1. Gather all unique artists, albums, genres
@@ -717,6 +788,16 @@ pub fn backfill_achievements(tracks: &[crate::library::models::Track]) {
         for (genre, plays) in genre_plays {
             check_and_award_new_system(db, "Genre", &genre, plays, "Historical", &mut dummy);
         }
+        for award in &mut db.earned_achievements {
+            let key = (
+                award.entity_type.clone(),
+                award.entity_name.clone(),
+                award.tier.clone(),
+            );
+            if let Some(prev_date) = existing_dates.get(&key) {
+                award.date_earned = prev_date.clone();
+            }
+        }
     });
     flush();
 }
@@ -746,6 +827,12 @@ pub fn on_track_play(
         *yr_stats.artist_track_counts.entry(artist.to_string()).or_default() += 1;
         *yr_stats.album_track_counts.entry(album.to_string()).or_default() += 1;
         *yr_stats.track_play_counts.entry(track_path.clone()).or_default() += 1;
+
+        let extras = db.yearly_extras.entry(current_year).or_default();
+        if extras.first_track.is_none() {
+            extras.first_track = Some((track_path.clone(), date_str.clone()));
+        }
+        extras.last_track = Some((track_path.clone(), date_str.clone()));
 
         let _artist_total = {
             let c = db.all_time_artist_tracks.entry(artist.to_string()).or_default();

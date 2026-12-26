@@ -117,6 +117,12 @@ pub struct Config {
     pub font_family: String,
     /// Ordered font fallback chain. Empty means "auto-discover".
     pub font_fallback: Vec<String>,
+    /// Automatically present omaTUNES Wrapped on New Year's Day (Jan 1–14)
+    pub show_wrapped_on_new_year: bool,
+    /// Most recent completed year for which Wrapped was auto-presented
+    pub last_wrapped_auto_shown_year: Option<u32>,
+    /// Most recent year for which the 5-day pre-Wrapped countdown auto-popped once
+    pub last_wrapped_countdown_shown_year: Option<u32>,
 }
 
 impl Default for Config {
@@ -148,6 +154,9 @@ impl Default for Config {
             aurora_preset: 0,
             depth_warp_speed: 1.0,
             kaleidoscope_axes: 8,
+            show_wrapped_on_new_year: true,
+            last_wrapped_auto_shown_year: None,
+            last_wrapped_countdown_shown_year: None,
         }
     }
 }
