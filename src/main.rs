@@ -8,6 +8,7 @@ mod locale;
 mod paths;
 mod stats;
 mod ui;
+mod wrapped;
 
 fn main() -> iced::Result {
     if std::env::var_os("RUST_LOG").is_some() {

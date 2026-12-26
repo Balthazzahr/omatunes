@@ -8,3 +8,4 @@ pub mod locale;
 pub mod paths;
 pub mod stats;
 pub mod ui;
+pub mod wrapped;
