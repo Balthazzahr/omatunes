@@ -1,6 +1,6 @@
 use std::collections::VecDeque;
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -57,6 +57,12 @@ pub enum PlaybackState {
 #[derive(Debug)]
 pub enum AudioCommand {
     Play(PathBuf),
+    /// Start playback at `start_pos` with a smooth sample-accurate PCM fade-in of `fade_ms`.
+    PlayAtWithFade {
+        path: PathBuf,
+        start_pos: Duration,
+        fade_ms: u32,
+    },
     Pause,
     Resume,
     Stop,
@@ -133,24 +139,30 @@ fn audio_thread(
     // Shared between fill_output and the command loop
     let paused: Arc<AtomicBool> = Arc::new(AtomicBool::new(false));
     let shared_vol: Arc<Mutex<f32>> = Arc::new(Mutex::new(0.8));
+    let fade_remaining: Arc<AtomicU32> = Arc::new(AtomicU32::new(0));
+    let fade_total: Arc<AtomicU32> = Arc::new(AtomicU32::new(0));
 
-    let pcm_cb     = pcm.clone();
-    let paused_cb  = paused.clone();
-    let vol_cb     = shared_vol.clone();
-    let vis_cb     = sample_buffer.clone();
-    let err_fn     = |e| eprintln!("Erro stream: {e}");
+    let pcm_cb      = pcm.clone();
+    let paused_cb   = paused.clone();
+    let vol_cb      = shared_vol.clone();
+    let vis_cb      = sample_buffer.clone();
+    let fade_rem_cb = fade_remaining.clone();
+    let fade_tot_cb = fade_total.clone();
+    let err_fn      = |e| eprintln!("Erro stream: {e}");
 
     let stream = match sample_format {
         SampleFormat::I16 => {
-            let pcm2     = pcm.clone();
-            let paused2  = paused.clone();
-            let vol2     = shared_vol.clone();
-            let vis2     = sample_buffer.clone();
+            let pcm2      = pcm.clone();
+            let paused2   = paused.clone();
+            let vol2      = shared_vol.clone();
+            let vis2      = sample_buffer.clone();
+            let fade_rem2 = fade_remaining.clone();
+            let fade_tot2 = fade_total.clone();
             device.build_output_stream(
                 stream_config,
                 move |data: &mut [i16], _| {
                     let mut tmp = vec![0f32; data.len()];
-                    fill_output(&mut tmp, &pcm2, &paused2, &vol2, &vis2);
+                    fill_output(&mut tmp, &pcm2, &paused2, &vol2, &vis2, &fade_rem2, &fade_tot2);
                     for (d, s) in data.iter_mut().zip(tmp.iter()) {
                         *d = cpal::Sample::from_sample(*s);
                     }
@@ -160,7 +172,9 @@ fn audio_thread(
         }
         _ => device.build_output_stream(
             stream_config,
-            move |data: &mut [f32], _| fill_output(data, &pcm_cb, &paused_cb, &vol_cb, &vis_cb),
+            move |data: &mut [f32], _| {
+                fill_output(data, &pcm_cb, &paused_cb, &vol_cb, &vis_cb, &fade_rem_cb, &fade_tot_cb)
+            },
             err_fn, None,
         ),
     };
@@ -194,6 +208,8 @@ fn audio_thread(
                 Some(AudioCommand::Stop) => {
                     cancel.store(true, Ordering::SeqCst);
                     paused.store(false, Ordering::SeqCst);
+                    fade_remaining.store(0, Ordering::Relaxed);
+                    fade_total.store(0, Ordering::Relaxed);
                     pcm.lock().unwrap().clear();
                     current_path = None;
                     let _ = event_tx.send(AudioEvent::Stopped);
@@ -243,6 +259,8 @@ fn audio_thread(
                 Some(AudioCommand::Play(path)) => {
                     cancel.store(true, Ordering::SeqCst);
                     paused.store(false, Ordering::SeqCst);
+                    fade_remaining.store(0, Ordering::Relaxed);
+                    fade_total.store(0, Ordering::Relaxed);
                     pcm.lock().unwrap().clear();
 
                     let new_cancel = Arc::new(AtomicBool::new(false));
@@ -268,6 +286,40 @@ fn audio_thread(
                     });
                 }
 
+                Some(AudioCommand::PlayAtWithFade { path, start_pos, fade_ms }) => {
+                    cancel.store(true, Ordering::SeqCst);
+                    paused.store(false, Ordering::SeqCst);
+                    pcm.lock().unwrap().clear();
+
+                    let total_samples = ((OUTPUT_RATE as u64 * OUTPUT_CHANNELS as u64 * fade_ms as u64) / 1000)
+                        .min(u32::MAX as u64) as u32;
+                    fade_total.store(total_samples, Ordering::Release);
+                    fade_remaining.store(total_samples, Ordering::Release);
+
+                    let new_cancel = Arc::new(AtomicBool::new(false));
+                    cancel = new_cancel.clone();
+                    current_path = Some(path.clone());
+
+                    let _ = event_tx.send(AudioEvent::Playing { path: path.clone() });
+
+                    let pcm2 = pcm.clone();
+                    let tx   = event_tx.clone();
+                    let vol  = shared_vol.clone();
+                    let flag = new_cancel;
+
+                    let vol_val = *vol.lock().unwrap();
+                    sync_system_volume(vol_val);
+
+                    let seek_opt = if start_pos > Duration::ZERO { Some(start_pos) } else { None };
+                    tokio::task::spawn_blocking(move || {
+                        match decode_file(&path, pcm2, tx.clone(), vol, flag, seek_opt) {
+                            Ok(true)  => { let _ = tx.send(AudioEvent::TrackEnded); }
+                            Ok(false) => {}
+                            Err(e)    => { let _ = tx.send(AudioEvent::Error(e.to_string())); }
+                        }
+                    });
+                }
+
                 Some(_) => {}
             }
         }
@@ -280,21 +332,35 @@ fn fill_output(
     paused: &Arc<AtomicBool>,
     volume: &Arc<Mutex<f32>>,
     vis_buffer: &Arc<Mutex<VecDeque<f32>>>,
+    fade_remaining: &Arc<AtomicU32>,
+    fade_total: &Arc<AtomicU32>,
 ) {
     if paused.load(Ordering::SeqCst) {
         for s in output.iter_mut() { *s = 0.0; }
         return;
     }
     let vol = *volume.lock().unwrap();
+    let total = fade_total.load(Ordering::Acquire);
+    let mut rem = fade_remaining.load(Ordering::Acquire);
     let mut buf = pcm.lock().unwrap();
     let mut vis = vis_buffer.lock().unwrap();
     for sample in output.iter_mut() {
-        let s = buf.pop_front().unwrap_or(0.0) * vol;
+        let mut s = buf.pop_front().unwrap_or(0.0) * vol;
+        if rem > 0 && total > 0 {
+            let progress = 1.0 - (rem as f32 / total as f32);
+            // Smooth equal-power ease-in curve
+            let gain = progress * progress * (3.0 - 2.0 * progress);
+            s *= gain;
+            rem -= 1;
+        }
         *sample = s;
         vis.push_back(s);
         if vis.len() > 8192 {
             vis.pop_front();
         }
+    }
+    if total > 0 {
+        fade_remaining.store(rem, Ordering::Release);
     }
 }
 
