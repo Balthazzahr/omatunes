@@ -1879,10 +1879,14 @@ fn track_list_view(state: &AppState) -> Element<'_, Message> {
             })
     );
 
-    // Conspicuous Pre-Wrapped 5-Day Countdown (Dec 27–31) OR Jan 1–14 Wrapped floating pill next to Stats & Settings
-    let has_wrapped_corner_pill =
-        state.wrapped_countdown.is_some() || state.wrapped_banner_year.is_some();
-    let group_by_right_offset = if has_wrapped_corner_pill { 276.0 } else { 116.0 };
+    // Pre-Wrapped 5-Day Countdown (Dec 27–31, compact gift icon) OR Jan 1–14 Wrapped floating pill next to Stats & Settings
+    let group_by_right_offset = if state.wrapped_countdown.is_some() {
+        168.0
+    } else if state.wrapped_banner_year.is_some() {
+        276.0
+    } else {
+        116.0
+    };
 
     let mut overlay_stack = stack![
         content_area,
@@ -1921,38 +1925,26 @@ fn track_list_view(state: &AppState) -> Element<'_, Message> {
     if let Some(cd) = state.wrapped_countdown {
         let gold = iced::Color::from_rgb(0.98, 0.80, 0.28);
         let pill_col = if cd.days_remaining <= 1 { gold } else { theme::accent() };
-        let cd_label = if cd.days_remaining == 1 {
+        let cd_tooltip_text = if cd.days_remaining == 1 {
             "1 day to go!".to_string()
         } else {
             format!("{} days to go", cd.days_remaining)
         };
-        let cd_tooltip_text = if cd.days_remaining == 1 {
-            "1 day until your present bursts open!".to_string()
-        } else {
-            format!("{} days until your present unwraps...", cd.days_remaining)
-        };
 
         let cd_btn = button(
             container(
-                row![
-                    text(crate::ui::icons::ICON_GIFT)
-                        .font(crate::ui::icons::NERD_FONT_MONO)
-                        .size(16)
-                        .color(pill_col),
-                    Space::with_width(8),
-                    text(cd_label)
-                        .font(crate::ui::icons::ui_font_bold())
-                        .size(13),
-                ]
-                .align_y(Alignment::Center),
+                text(crate::ui::icons::ICON_GIFT)
+                    .font(crate::ui::icons::NERD_FONT_MONO)
+                    .size(16)
+                    .color(pill_col),
             )
+            .width(Length::Fill)
             .height(Length::Fill)
             .center_x(Length::Fill)
-            .center_y(Length::Fill)
-            .padding([0, 10]),
+            .center_y(Length::Fill),
         )
         .on_press(Message::OpenWrappedCountdown)
-        .width(144.0)
+        .width(36.0)
         .height(36.0)
         .padding(0)
         .style(move |_theme: &iced::Theme, status: iced::widget::button::Status| {

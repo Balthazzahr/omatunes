@@ -248,11 +248,15 @@ pub enum Message {
     CloseShortcuts,
     OpenCoverViewer,
     CloseCoverViewer,
-    FullCoverLoaded(i64, u64, Option<Vec<u8>>),
+    FlipCoverViewer,
+    CoverViewerAnimTick,
+    FullCoverLoaded(i64, u64, Option<Vec<u8>>, Option<crate::ui::views::album_viewer::AudioTechInfo>),
     HoverPlayerCover(bool),
     OpenMiniPlayer,
     CloseMiniPlayer,
     MiniPlayerHover(bool),
+    CycleMiniPlayerVisualizer,
+    DisableMiniPlayerVisualizer,
     KeyPressed(iced::keyboard::Key),
 
     DoubleClickTrack(Track),
@@ -296,7 +300,7 @@ pub enum Message {
     ToggleSongSearch,
     ToggleSidebarSearch,
     HoverSidebarSearch(bool),
-    GlobalCursorMoved(iced::Point),
+    GlobalCursorMoved(iced::window::Id, iced::Point),
     GlobalClick,
     DismissNotification(u64),
     ToastClicked(u64),
@@ -601,8 +605,7 @@ pub struct CoverCache {
     pub id: Option<i64>,
     pub version: u64,
     pub handle: Option<iced::widget::image::Handle>,
-    pub top_right_light: bool,
-    pub bottom_right_light: bool,
+    pub palette: crate::ui::views::album_viewer::CoverPalette,
 }
 
 pub struct AppState {
@@ -760,10 +763,19 @@ pub struct AppState {
     pub is_hovering_player_cover: bool,
     /// Full-resolution cover shown in the enlarged cover viewer: (track_id, handle, aspect_ratio).
     pub cover_viewer: Option<(Option<i64>, iced::widget::image::Handle, f32)>,
+    pub cover_viewer_flipped: bool,
+    pub cover_viewer_flip_progress: f32,
+    pub cover_viewer_peel: f32,
+    pub cover_viewer_peel_target: f32,
+    pub cover_viewer_tech_info: Option<crate::ui::views::album_viewer::AudioTechInfo>,
     /// Cached full-resolution cover for the mini player window: (track_id, cover_cache_version, handle, aspect_ratio).
     pub mini_player_cover: Option<(i64, u64, iced::widget::image::Handle, f32)>,
     /// In-flight full-resolution cover load key to prevent redundant background reads.
     pub full_cover_loading: Option<(i64, u64)>,
+    pub mini_player_vis_mode: Option<crate::ui::views::album_viewer::MiniVisualizerMode>,
+    pub mini_vis_state: crate::ui::views::album_viewer::MiniVisRuntimeState,
+    pub mini_vis_source_rgba: Option<(i64, u64, u32, u32, Vec<u8>)>,
+    pub mini_vis_rippled_handle: Option<iced::widget::image::Handle>,
 }
 
 #[derive(Debug, Clone)]
@@ -973,13 +985,10 @@ impl AppState {
             cache.id = track_id;
             cache.version = self.cover_cache_version;
             if let Some(data) = display_track.and_then(|t| t.cover_data.as_ref()) {
-                let (tr_light, br_light) = cover_corner_is_light(data);
-                cache.top_right_light = tr_light;
-                cache.bottom_right_light = br_light;
+                cache.palette = crate::ui::views::album_viewer::extract_cover_palette(data);
                 cache.handle = Some(iced::widget::image::Handle::from_bytes(data.clone()));
             } else {
-                cache.top_right_light = false;
-                cache.bottom_right_light = false;
+                cache.palette = crate::ui::views::album_viewer::CoverPalette::default();
                 cache.handle = None;
             }
         }
@@ -988,7 +997,11 @@ impl AppState {
 
     pub fn cover_corner_is_light(&self) -> (bool, bool) {
         let cache = self.cover_cache.lock().unwrap();
-        (cache.top_right_light, cache.bottom_right_light)
+        (cache.palette.top_right_light, cache.palette.bottom_right_light)
+    }
+
+    pub fn cover_palette(&self) -> crate::ui::views::album_viewer::CoverPalette {
+        self.cover_cache.lock().unwrap().palette
     }
 
     fn new() -> (Self, Task<Message>) {
@@ -1176,8 +1189,7 @@ impl AppState {
                 id: None,
                 version: 0,
                 handle: None,
-                top_right_light: false,
-                bottom_right_light: false,
+                palette: crate::ui::views::album_viewer::CoverPalette::default(),
             }),
             font_scale: cfg.font_scale(),
             hovered_album_header: None,
@@ -1228,8 +1240,17 @@ impl AppState {
             mini_player_hovered: false,
             is_hovering_player_cover: false,
             cover_viewer: None,
+            cover_viewer_flipped: false,
+            cover_viewer_flip_progress: 0.0,
+            cover_viewer_peel: 0.0,
+            cover_viewer_peel_target: 0.0,
+            cover_viewer_tech_info: None,
             mini_player_cover: None,
             full_cover_loading: None,
+            mini_player_vis_mode: None,
+            mini_vis_state: crate::ui::views::album_viewer::MiniVisRuntimeState::default(),
+            mini_vis_source_rgba: None,
+            mini_vis_rippled_handle: None,
         };
 
         if let Some(cached_tracks) = crate::library::load_cache() {
@@ -1337,7 +1358,7 @@ impl AppState {
         }
     }
 
-    fn display_track(&self) -> Option<&Track> {
+    pub fn display_track(&self) -> Option<&Track> {
         let is_playing_or_paused = !matches!(self.playback_state, PlaybackState::Stopped);
         if is_playing_or_paused {
             self.current_track.as_ref()
@@ -1354,13 +1375,60 @@ impl AppState {
         self.full_cover_loading = Some((track_id, ver));
         Task::perform(
             async move {
-                tokio::task::spawn_blocking(move || crate::library::scanner::load_cover_full(&path))
-                    .await
-                    .ok()
-                    .flatten()
+                tokio::task::spawn_blocking(move || {
+                    let cover = crate::library::scanner::load_cover_full(&path);
+                    let tech = crate::ui::views::album_viewer::read_audio_tech_info(&path);
+                    (cover, tech)
+                })
+                .await
+                .unwrap_or((None, None))
             },
-            move |bytes| Message::FullCoverLoaded(track_id, ver, bytes),
+            move |(bytes, tech)| Message::FullCoverLoaded(track_id, ver, bytes, tech),
         )
+    }
+
+    fn update_mini_rippled_cover(&mut self) {
+        let mode = match self.mini_player_vis_mode {
+            Some(m @ (crate::ui::views::album_viewer::MiniVisualizerMode::Ripples
+                | crate::ui::views::album_viewer::MiniVisualizerMode::WaveTear))
+                if self.mini_player_window.is_some() => m,
+            _ => {
+                self.mini_vis_rippled_handle = None;
+                return;
+            }
+        };
+        let Some(track) = self.display_track() else {
+            self.mini_vis_rippled_handle = None;
+            return;
+        };
+        let tid = track.id;
+        let ver = self.cover_cache_version;
+        let needs_decode = self
+            .mini_vis_source_rgba
+            .as_ref()
+            .map(|(id, v, _, _, _)| *id != tid || *v != ver)
+            .unwrap_or(true);
+        if needs_decode {
+            let decoded = track
+                .cover_data
+                .as_deref()
+                .and_then(crate::ui::views::album_viewer::decode_mini_vis_source);
+            self.mini_vis_source_rgba = decoded.map(|(w, h, rgba)| (tid, ver, w, h, rgba));
+        }
+        if let Some((_, _, w, h, ref rgba)) = self.mini_vis_source_rgba {
+            let handle = match mode {
+                crate::ui::views::album_viewer::MiniVisualizerMode::Ripples => {
+                    crate::ui::views::album_viewer::render_rippled_cover(w, h, rgba, &self.mini_vis_state)
+                }
+                crate::ui::views::album_viewer::MiniVisualizerMode::WaveTear => {
+                    crate::ui::views::album_viewer::render_wave_tear_cover(w, h, rgba, &self.mini_vis_state)
+                }
+                _ => return,
+            };
+            self.mini_vis_rippled_handle = Some(handle);
+        } else {
+            self.mini_vis_rippled_handle = None;
+        }
     }
 
 
@@ -2706,16 +2774,27 @@ pub fn sort_tracks(tracks: &mut [Track], group_by: crate::db::GroupBy, sort_colu
                     }
                 }
 
-                // Update spectrum when visualizer panel is open and playing
-                if self.right_panel_tab == Some(RightPanelTab::Visualizer)
+                // Update spectrum when either main visualizer or mini player visualizer is active
+                let mini_vis_active = self.mini_player_window.is_some() && self.mini_player_vis_mode.is_some();
+                let main_vis_active = self.right_panel_tab == Some(RightPanelTab::Visualizer);
+                if (main_vis_active || mini_vis_active)
                     && matches!(self.playback_state, PlaybackState::Playing)
                 {
                     self.spectrum_bands = self.spectrum_analyzer.compute();
-                    self.spectrum_history.push_back(self.spectrum_bands);
-                    let max_len = self.ghost_trail_length.clamp(2, 16);
-                    while self.spectrum_history.len() > max_len {
-                        self.spectrum_history.pop_front();
+                    if main_vis_active {
+                        self.spectrum_history.push_back(self.spectrum_bands);
+                        let max_len = self.ghost_trail_length.clamp(2, 16);
+                        while self.spectrum_history.len() > max_len {
+                            self.spectrum_history.pop_front();
+                        }
                     }
+                    if mini_vis_active {
+                        self.mini_vis_state.step(&self.spectrum_bands, self.visualizer_sensitivity, true);
+                        self.update_mini_rippled_cover();
+                    }
+                } else if mini_vis_active {
+                    self.mini_vis_state.step(&self.spectrum_bands, self.visualizer_sensitivity, false);
+                    self.update_mini_rippled_cover();
                 }
 
                 // Keep full-res cover synced when mini player or lightbox is open across track/tag changes
@@ -2757,20 +2836,35 @@ pub fn sort_tracks(tracks: &mut [Track], group_by: crate::db::GroupBy, sort_colu
             }
 
             Message::PollSpectrum => {
-                if matches!(self.playback_state, PlaybackState::Playing) {
+                let is_playing = matches!(self.playback_state, PlaybackState::Playing);
+                if is_playing {
                     self.animation_tick = self.animation_tick.wrapping_add(1);
                 }
-                if self.right_panel_tab == Some(RightPanelTab::Visualizer) {
-                    if matches!(self.playback_state, PlaybackState::Playing) {
+                let main_vis_active = self.right_panel_tab == Some(RightPanelTab::Visualizer);
+                let mini_vis_active = self.mini_player_window.is_some() && self.mini_player_vis_mode.is_some();
+                if main_vis_active || mini_vis_active {
+                    if is_playing {
                         self.spectrum_bands = self.spectrum_analyzer.compute();
-                        self.spectrum_history.push_back(self.spectrum_bands);
-                        let max_len = self.ghost_trail_length.clamp(2, 16);
-                        while self.spectrum_history.len() > max_len {
-                            self.spectrum_history.pop_front();
+                        if main_vis_active {
+                            self.spectrum_history.push_back(self.spectrum_bands);
+                            let max_len = self.ghost_trail_length.clamp(2, 16);
+                            while self.spectrum_history.len() > max_len {
+                                self.spectrum_history.pop_front();
+                            }
+                        }
+                        if mini_vis_active {
+                            self.mini_vis_state.step(&self.spectrum_bands, self.visualizer_sensitivity, true);
+                            self.update_mini_rippled_cover();
                         }
                     } else {
                         self.spectrum_bands = [0.0; crate::audio::spectrum::NUM_BANDS];
-                        self.spectrum_history.clear();
+                        if main_vis_active {
+                            self.spectrum_history.clear();
+                        }
+                        if mini_vis_active {
+                            self.mini_vis_state.step(&self.spectrum_bands, self.visualizer_sensitivity, false);
+                            self.update_mini_rippled_cover();
+                        }
                     }
                 }
                 Task::none()
@@ -4713,6 +4807,10 @@ pub fn sort_tracks(tracks: &mut [Track], group_by: crate::db::GroupBy, sort_colu
 
             Message::OpenCoverViewer => {
                 self.is_hovering_player_cover = false;
+                self.cover_viewer_flipped = false;
+                self.cover_viewer_flip_progress = 0.0;
+                self.cover_viewer_peel = 0.0;
+                self.cover_viewer_peel_target = 0.0;
                 let display = self.display_track().cloned();
                 let preview = self.get_display_cover();
                 if let Some(track) = display {
@@ -4723,8 +4821,13 @@ pub fn sort_tracks(tracks: &mut [Track], group_by: crate::db::GroupBy, sort_colu
                         .map(|(_, _, h, aspect)| (h.clone(), *aspect));
                     if let Some((handle, aspect)) = cached_full {
                         self.cover_viewer = Some((Some(track.id), handle, aspect));
-                        Task::none()
+                        if self.cover_viewer_tech_info.is_none() {
+                            self.spawn_full_cover_load(track.id, track.path)
+                        } else {
+                            Task::none()
+                        }
                     } else {
+                        self.cover_viewer_tech_info = None;
                         if let Some(h) = preview {
                             let aspect = track
                                 .cover_data
@@ -4750,15 +4853,51 @@ pub fn sort_tracks(tracks: &mut [Track], group_by: crate::db::GroupBy, sort_colu
 
             Message::CloseCoverViewer => {
                 self.cover_viewer = None;
+                self.cover_viewer_flipped = false;
+                self.cover_viewer_flip_progress = 0.0;
+                self.cover_viewer_peel = 0.0;
+                self.cover_viewer_peel_target = 0.0;
                 Task::none()
             }
 
-            Message::FullCoverLoaded(track_id, ver, bytes) => {
+            Message::FlipCoverViewer => {
+                if self.cover_viewer.is_some() {
+                    self.cover_viewer_flipped = !self.cover_viewer_flipped;
+                    self.cover_viewer_peel = 0.0;
+                    self.cover_viewer_peel_target = 0.0;
+                }
+                Task::none()
+            }
+
+            Message::CoverViewerAnimTick => {
+                if self.cover_viewer.is_some() {
+                    let target_flip = if self.cover_viewer_flipped { 1.0f32 } else { 0.0 };
+                    let diff_flip = target_flip - self.cover_viewer_flip_progress;
+                    if diff_flip.abs() <= 0.085 {
+                        self.cover_viewer_flip_progress = target_flip;
+                    } else {
+                        self.cover_viewer_flip_progress += diff_flip.signum() * 0.085;
+                    }
+
+                    let diff_peel = self.cover_viewer_peel_target - self.cover_viewer_peel;
+                    if diff_peel.abs() <= 0.008 {
+                        self.cover_viewer_peel = self.cover_viewer_peel_target;
+                    } else {
+                        self.cover_viewer_peel += diff_peel * 0.32;
+                    }
+                }
+                Task::none()
+            }
+
+            Message::FullCoverLoaded(track_id, ver, bytes, tech_info) => {
                 if self.full_cover_loading == Some((track_id, ver)) {
                     self.full_cover_loading = None;
                 }
                 if ver != self.cover_cache_version {
                     return Task::none();
+                }
+                if self.display_track().map(|t| t.id) == Some(track_id) {
+                    self.cover_viewer_tech_info = tech_info;
                 }
                 if let Some(raw) = bytes {
                     let aspect = image_aspect_ratio(&raw).unwrap_or(1.0);
@@ -4777,6 +4916,10 @@ pub fn sort_tracks(tracks: &mut [Track], group_by: crate::db::GroupBy, sort_colu
 
             Message::OpenMiniPlayer => {
                 self.is_hovering_player_cover = false;
+                self.cover_viewer_flipped = false;
+                self.cover_viewer_flip_progress = 0.0;
+                self.cover_viewer_peel = 0.0;
+                self.cover_viewer_peel_target = 0.0;
                 // Seed mini_player_cover from the lightbox handle if already loaded at full res
                 let existing_viewer = self.cover_viewer.take();
                 if let Some((Some(vid), handle, aspect)) = existing_viewer {
@@ -4825,6 +4968,8 @@ pub fn sort_tracks(tracks: &mut [Track], group_by: crate::db::GroupBy, sort_colu
 
             Message::CloseMiniPlayer => {
                 self.mini_player_hovered = false;
+                self.mini_vis_rippled_handle = None;
+                self.mini_vis_source_rgba = None;
                 if let Some(mini_id) = self.mini_player_window.take() {
                     iced::window::close(mini_id)
                 } else {
@@ -4834,6 +4979,25 @@ pub fn sort_tracks(tracks: &mut [Track], group_by: crate::db::GroupBy, sort_colu
 
             Message::MiniPlayerHover(hovered) => {
                 self.mini_player_hovered = hovered;
+                Task::none()
+            }
+
+            Message::CycleMiniPlayerVisualizer => {
+                self.mini_player_vis_mode =
+                    crate::ui::views::album_viewer::MiniVisualizerMode::next(self.mini_player_vis_mode);
+                if self.mini_player_vis_mode.is_none() {
+                    self.mini_vis_state = crate::ui::views::album_viewer::MiniVisRuntimeState::default();
+                    self.mini_vis_rippled_handle = None;
+                } else {
+                    self.update_mini_rippled_cover();
+                }
+                Task::none()
+            }
+
+            Message::DisableMiniPlayerVisualizer => {
+                self.mini_player_vis_mode = None;
+                self.mini_vis_state = crate::ui::views::album_viewer::MiniVisRuntimeState::default();
+                self.mini_vis_rippled_handle = None;
                 Task::none()
             }
 
@@ -5466,8 +5630,29 @@ pub fn sort_tracks(tracks: &mut [Track], group_by: crate::db::GroupBy, sort_colu
                 Task::none()
             }
 
-            Message::GlobalCursorMoved(pos) => {
+            Message::GlobalCursorMoved(id, pos) => {
+                if Some(id) != self.main_window {
+                    return Task::none();
+                }
                 self.cursor_position = pos;
+                if let Some((_, _, aspect)) = self.cover_viewer {
+                    let (art_w, art_h) = crate::ui::views::album_viewer::lightbox_art_dimensions(
+                        self.window_width,
+                        self.window_height,
+                        aspect,
+                    );
+                    let art_x = (self.window_width - art_w) * 0.5;
+                    let art_y = (self.window_height - art_h) * 0.5;
+                    let dx = pos.x - art_x;
+                    let dy = pos.y - art_y;
+                    if dx >= -24.0 && dy >= -24.0 && dx <= art_w && dy <= art_h {
+                        let dist = (dx.max(0.0).powi(2) + dy.max(0.0).powi(2)).sqrt();
+                        let raw = ((180.0 - dist) / 135.0).clamp(0.0, 1.0);
+                        self.cover_viewer_peel_target = raw * raw * (3.0 - 2.0 * raw);
+                    } else {
+                        self.cover_viewer_peel_target = 0.0;
+                    }
+                }
                 Task::none()
             }
 
@@ -7942,326 +8127,16 @@ pub fn sort_tracks(tracks: &mut [Track], group_by: crate::db::GroupBy, sort_colu
         }
 
         if let Some((_, ref handle, aspect)) = self.cover_viewer {
-            let avail_w = (self.window_width - 88.0).max(160.0);
-            let avail_h = (self.window_height - 88.0).max(160.0);
-            let aspect = if aspect.is_finite() && aspect > 0.05 { aspect } else { 1.0 };
-            let (art_w, art_h) = if avail_w / avail_h > aspect {
-                (avail_h * aspect, avail_h)
-            } else {
-                (avail_w, avail_w / aspect)
-            };
-
-            let cover = iced::widget::image(handle.clone())
-                .width(Length::Fill)
-                .height(Length::Fill)
-                .content_fit(iced::ContentFit::Contain);
-
-            let (top_right_light, _) = self.cover_corner_is_light();
-            let mini_btn = iced::widget::tooltip(
-                button(
-                    iced::widget::image(crate::ui::icons::mini_player_icon_handle(top_right_light))
-                        .width(34)
-                        .height(34)
-                        .content_fit(iced::ContentFit::Contain),
-                )
-                .on_press(Message::OpenMiniPlayer)
-                .padding(4)
-                .style(iced::widget::button::text),
-                container(
-                    text("Open Mini Player")
-                        .size(11)
-                        .font(crate::ui::icons::ui_font())
-                        .color(theme::text()),
-                )
-                .padding([4, 8])
-                .style(|_| iced::widget::container::Style {
-                    background: Some(iced::Background::Color(theme::surface0())),
-                    border: iced::Border {
-                        color: theme::overlay0(),
-                        width: 1.0,
-                        radius: 4.0.into(),
-                    },
-                    ..Default::default()
-                }),
-                iced::widget::tooltip::Position::Left,
+            view_stack = view_stack.push(
+                crate::ui::views::album_viewer::album_lightbox_view(self, handle, aspect)
             );
-
-            let cover_dismiss = mouse_area(cover)
-                .on_press(Message::CloseCoverViewer)
-                .on_right_press(Message::CloseCoverViewer)
-                .interaction(iced::mouse::Interaction::Pointer);
-
-            let art_top_right = container(mini_btn)
-                .width(Length::Fill)
-                .height(Length::Fill)
-                .align_x(iced::alignment::Horizontal::Right)
-                .align_y(iced::alignment::Vertical::Top)
-                .padding(14);
-
-            let art_frame = container(stack![cover_dismiss, art_top_right])
-                .width(Length::Fixed(art_w))
-                .height(Length::Fixed(art_h));
-
-            let dim_bg = mouse_area(
-                container(Space::new(Length::Fill, Length::Fill))
-                    .width(Length::Fill)
-                    .height(Length::Fill)
-                    .style(|_| iced::widget::container::Style {
-                        background: Some(iced::Background::Color(iced::Color::from_rgba(0.0, 0.0, 0.0, 0.78))),
-                        ..Default::default()
-                    }),
-            )
-            .on_press(Message::CloseCoverViewer)
-            .on_right_press(Message::CloseCoverViewer)
-            .interaction(iced::mouse::Interaction::Pointer);
-
-            let centered_art = container(art_frame)
-                .width(Length::Fill)
-                .height(Length::Fill)
-                .center_x(Length::Fill)
-                .center_y(Length::Fill);
-
-            view_stack = view_stack.push(iced::widget::opaque(stack![
-                dim_bg,
-                centered_art,
-            ]));
         }
 
         view_stack.into()
     }
 
     fn mini_player_view(&self) -> Element<'_, Message> {
-        use iced::widget::{button, column, container, mouse_area, row, slider, stack, text, Space};
-        use crate::ui::{icons, theme};
-
-        let display_track = self.display_track();
-        let cover_handle = display_track
-            .and_then(|t| {
-                self.mini_player_cover
-                    .as_ref()
-                    .filter(|(id, v, _, _)| *id == t.id && *v == self.cover_cache_version)
-                    .map(|(_, _, h, _)| h.clone())
-            })
-            .or_else(|| self.get_display_cover())
-            .unwrap_or_else(icons::placeholder_handle);
-
-        let art_layer = container(
-            iced::widget::image(cover_handle)
-                .width(Length::Fill)
-                .height(Length::Fill)
-                .content_fit(iced::ContentFit::Cover),
-        )
-        .width(Length::Fill)
-        .height(Length::Fill)
-        .style(|_| iced::widget::container::Style {
-            background: Some(iced::Background::Color(theme::base())),
-            ..Default::default()
-        });
-
-        let mut layers = stack![art_layer];
-
-        if self.mini_player_hovered {
-            let fg_light = iced::Color::from_rgb(0.96, 0.96, 0.98);
-            let fg_muted = iced::Color::from_rgba(0.92, 0.92, 0.96, 0.72);
-
-            let (title_str, artist_str) = match display_track {
-                Some(t) => (t.title.clone(), t.artist.clone()),
-                None => ("omaTUNES".to_string(), "Nothing playing".to_string()),
-            };
-
-            let close_btn = button(
-                text(icons::ICON_TIMES)
-                    .font(icons::NERD_FONT_MONO)
-                    .size(14)
-                    .color(fg_light),
-            )
-            .on_press(Message::CloseMiniPlayer)
-            .padding([5, 8])
-            .style(move |_, status| {
-                let hovered = matches!(
-                    status,
-                    iced::widget::button::Status::Hovered | iced::widget::button::Status::Pressed
-                );
-                iced::widget::button::Style {
-                    background: Some(iced::Background::Color(if hovered {
-                        iced::Color::from_rgba(0.0, 0.0, 0.0, 0.65)
-                    } else {
-                        iced::Color::from_rgba(0.0, 0.0, 0.0, 0.35)
-                    })),
-                    text_color: if hovered { theme::red() } else { fg_light },
-                    border: iced::Border {
-                        radius: 6.0.into(),
-                        ..Default::default()
-                    },
-                    ..Default::default()
-                }
-            });
-
-            let top_bar = container(
-                row![
-                    column![
-                        text(title_str.clone())
-                            .font(icons::ui_font_for_bold(&title_str))
-                            .shaping(icons::shaping_for(&title_str))
-                            .size(14)
-                            .color(fg_light),
-                        text(artist_str.clone())
-                            .font(icons::ui_font_for(&artist_str))
-                            .shaping(icons::shaping_for(&artist_str))
-                            .size(11)
-                            .color(fg_muted),
-                    ]
-                    .spacing(2)
-                    .width(Length::Fill),
-                    Space::with_width(8),
-                    close_btn,
-                ]
-                .align_y(Alignment::Start),
-            )
-            .width(Length::Fill)
-            .padding([10, 12])
-            .style(|_| iced::widget::container::Style {
-                background: Some(iced::Background::Color(iced::Color::from_rgba(0.0, 0.0, 0.0, 0.62))),
-                ..Default::default()
-            });
-
-            let play_icon = match self.playback_state {
-                PlaybackState::Playing => icons::ICON_PAUSE,
-                _ => icons::ICON_PLAY,
-            };
-            let shuffle_color = if self.shuffle { theme::accent() } else { fg_muted };
-            let repeat_color = if self.repeat { theme::accent() } else { fg_muted };
-
-            let ctrl_btn = |icon: &'static str, size: u16, color: iced::Color, msg: Message| {
-                button(
-                    text(icon)
-                        .font(icons::NERD_FONT_MONO)
-                        .size(size)
-                        .color(color),
-                )
-                .on_press(msg)
-                .padding([6, 10])
-                .style(move |_, status| {
-                    let hovered = matches!(
-                        status,
-                        iced::widget::button::Status::Hovered | iced::widget::button::Status::Pressed
-                    );
-                    iced::widget::button::Style {
-                        background: if hovered {
-                            Some(iced::Background::Color(iced::Color::from_rgba(1.0, 1.0, 1.0, 0.14)))
-                        } else {
-                            None
-                        },
-                        text_color: color,
-                        border: iced::Border {
-                            radius: 6.0.into(),
-                            ..Default::default()
-                        },
-                        ..Default::default()
-                    }
-                })
-            };
-
-            let play_btn = button(
-                text(play_icon)
-                    .font(icons::NERD_FONT_MONO)
-                    .size(22)
-                    .color(theme::base()),
-            )
-            .on_press(Message::PlayPause)
-            .padding([8, 14])
-            .style(|_, status| {
-                let hovered = matches!(
-                    status,
-                    iced::widget::button::Status::Hovered | iced::widget::button::Status::Pressed
-                );
-                let bg = if hovered {
-                    theme::with_alpha(theme::accent(), 0.88)
-                } else {
-                    theme::accent()
-                };
-                iced::widget::button::Style {
-                    background: Some(iced::Background::Color(bg)),
-                    text_color: theme::base(),
-                    border: iced::Border {
-                        radius: 6.0.into(),
-                        ..Default::default()
-                    },
-                    ..Default::default()
-                }
-            });
-
-            let controls_row = row![
-                ctrl_btn(icons::ICON_SHUFFLE, 16, shuffle_color, Message::ToggleShuffle),
-                ctrl_btn(icons::ICON_PREV, 18, fg_light, Message::PreviousTrack),
-                play_btn,
-                ctrl_btn(icons::ICON_NEXT, 18, fg_light, Message::NextTrack),
-                ctrl_btn(icons::ICON_REPEAT, 16, repeat_color, Message::ToggleRepeat),
-            ]
-            .spacing(6)
-            .align_y(Alignment::Center);
-
-            let duration = self.duration;
-            let progress = if duration.is_zero() {
-                0.0
-            } else {
-                (self.position.as_secs_f64() / duration.as_secs_f64()).clamp(0.0, 1.0)
-            };
-            let fmt_dur = |d: Duration| {
-                let s = d.as_secs();
-                format!("{}:{:02}", s / 60, s % 60)
-            };
-
-            let timeline_row = row![
-                text(fmt_dur(self.position)).size(11).color(fg_muted),
-                slider(0.0..=1.0f64, progress, move |v| {
-                    Message::Seek(Duration::from_secs_f64(v * duration.as_secs_f64()))
-                })
-                .step(0.001)
-                .width(Length::Fill),
-                text(fmt_dur(duration)).size(11).color(fg_muted),
-            ]
-            .spacing(8)
-            .align_y(Alignment::Center);
-
-            let bottom_bar = container(
-                column![
-                    container(controls_row).width(Length::Fill).center_x(Length::Fill),
-                    timeline_row,
-                ]
-                .spacing(8)
-                .width(Length::Fill),
-            )
-            .width(Length::Fill)
-            .padding([10, 12])
-            .style(|_| iced::widget::container::Style {
-                background: Some(iced::Background::Color(iced::Color::from_rgba(0.0, 0.0, 0.0, 0.70))),
-                ..Default::default()
-            });
-
-            let overlay = container(
-                column![
-                    top_bar,
-                    Space::with_height(Length::Fill),
-                    bottom_bar,
-                ]
-                .width(Length::Fill)
-                .height(Length::Fill),
-            )
-            .width(Length::Fill)
-            .height(Length::Fill)
-            .style(|_| iced::widget::container::Style {
-                background: Some(iced::Background::Color(iced::Color::from_rgba(0.0, 0.0, 0.0, 0.22))),
-                ..Default::default()
-            });
-
-            layers = layers.push(overlay);
-        }
-
-        mouse_area(layers)
-            .on_enter(Message::MiniPlayerHover(true))
-            .on_exit(Message::MiniPlayerHover(false))
-            .into()
+        crate::ui::views::album_viewer::mini_player_view(self)
     }
 
     fn queue_popover_view(&self) -> Element<'_, Message> {
@@ -8629,7 +8504,7 @@ pub fn sort_tracks(tracks: &mut [Track], group_by: crate::db::GroupBy, sort_colu
                         Some(Message::WindowCursorLeft(id))
                     }
                     iced::Event::Mouse(iced::mouse::Event::CursorMoved { position }) => {
-                        Some(Message::GlobalCursorMoved(position))
+                        Some(Message::GlobalCursorMoved(id, position))
                     }
                     iced::Event::Mouse(iced::mouse::Event::ButtonPressed(iced::mouse::Button::Left)) => {
                         Some(Message::GlobalClick)
@@ -8639,8 +8514,21 @@ pub fn sort_tracks(tracks: &mut [Track], group_by: crate::db::GroupBy, sort_colu
             }),
         ];
 
-        if matches!(self.playback_state, PlaybackState::Playing) && self.right_panel_tab == Some(RightPanelTab::Visualizer) {
+        let main_vis_active = self.right_panel_tab == Some(RightPanelTab::Visualizer);
+        let mini_vis_active = self.mini_player_window.is_some() && self.mini_player_vis_mode.is_some();
+        if matches!(self.playback_state, PlaybackState::Playing) && (main_vis_active || mini_vis_active) {
             base_subs.push(iced::time::every(Duration::from_millis(33)).map(|_| Message::PollSpectrum));
+        }
+
+        if self.cover_viewer.is_some() {
+            let target_flip = if self.cover_viewer_flipped { 1.0f32 } else { 0.0 };
+            let animating = (self.cover_viewer_flip_progress - target_flip).abs() > 0.005
+                || (self.cover_viewer_peel - self.cover_viewer_peel_target).abs() > 0.005;
+            if animating {
+                base_subs.push(
+                    iced::time::every(Duration::from_millis(24)).map(|_| Message::CoverViewerAnimTick),
+                );
+            }
         }
 
         if self.show_wrapped.is_some() {
@@ -9229,43 +9117,6 @@ fn merge_song_order(manual_order: &[PathBuf], live_set: &[PathBuf]) -> Vec<PathB
         }
     }
     result
-}
-
-/// Samples the perceptual luminance of the top-right and bottom-right 20% patches
-/// of an encoded cover image so overlaid icons automatically flip between dark charcoal
-/// (on light artwork) and bright off-white (on dark artwork) with no box backdrop.
-fn cover_corner_is_light(bytes: &[u8]) -> (bool, bool) {
-    let Ok(img) = image::load_from_memory(bytes) else {
-        return (false, false);
-    };
-    let rgb = img.to_rgb8();
-    let (w, h) = rgb.dimensions();
-    if w == 0 || h == 0 {
-        return (false, false);
-    }
-    let avg_luma = |x0: u32, x1: u32, y0: u32, y1: u32| -> f32 {
-        let step_x = ((x1 - x0) / 8).max(1);
-        let step_y = ((y1 - y0) / 8).max(1);
-        let mut sum = 0.0f32;
-        let mut count = 0u32;
-        let mut y = y0;
-        while y < y1 {
-            let mut x = x0;
-            while x < x1 {
-                let p = rgb.get_pixel(x, y).0;
-                let luma = (0.2126 * p[0] as f32 + 0.7152 * p[1] as f32 + 0.0722 * p[2] as f32) / 255.0;
-                sum += luma;
-                count += 1;
-                x += step_x;
-            }
-            y += step_y;
-        }
-        if count == 0 { 0.0 } else { sum / count as f32 }
-    };
-    let rx0 = (w * 4) / 5;
-    let ty1 = (h / 5).max(1);
-    let by0 = (h * 4) / 5;
-    (avg_luma(rx0, w, 0, ty1) > 0.52, avg_luma(rx0, w, by0, h) > 0.52)
 }
 
 fn image_aspect_ratio(bytes: &[u8]) -> Option<f32> {

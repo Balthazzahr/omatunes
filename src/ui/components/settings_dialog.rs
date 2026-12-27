@@ -27,7 +27,7 @@ fn tab_button<'a>(
         .align_y(Alignment::Center)
     )
     .on_press(Message::SettingsTabChanged(tab))
-    .padding([10, 12])
+    .padding([8, 12])
     .width(Length::Fill)
     .style(move |_t: &iced::Theme, status: iced::widget::button::Status| {
         let hovered = status == iced::widget::button::Status::Hovered
@@ -187,10 +187,10 @@ pub fn view<'a>(state: &'a SettingsState) -> Element<'a, Message> {
         tab_button(ICON_FONT, "Fonts", SettingsTab::Fonts, state.selected_tab == SettingsTab::Fonts),
         tab_button(ICON_PALETTE, "Theme", SettingsTab::Theme, state.selected_tab == SettingsTab::Theme),
         tab_button(crate::ui::icons::ICON_VISUALIZER, "Visualizer", SettingsTab::Visualizer, state.selected_tab == SettingsTab::Visualizer),
-        tab_button(crate::ui::icons::ICON_CROWN, "Wrapped", SettingsTab::Wrapped, state.selected_tab == SettingsTab::Wrapped),
+        tab_button(crate::ui::icons::ICON_GIFT, "Wrapped", SettingsTab::Wrapped, state.selected_tab == SettingsTab::Wrapped),
         tab_button(ICON_KEYBOARD, "Shortcuts", SettingsTab::Shortcuts, state.selected_tab == SettingsTab::Shortcuts),
     ]
-    .spacing(4)
+    .spacing(3)
     .width(160)
     .padding(iced::Padding { top: 0.0, right: 12.0, bottom: 0.0, left: 0.0 });
 
@@ -1600,7 +1600,7 @@ pub fn view<'a>(state: &'a SettingsState) -> Element<'a, Message> {
         container(dialog_content)
             .width(800)
             .height(Length::Fill)
-            .max_height(450)
+            .max_height(520)
             .padding(24)
             .style(|_| iced::widget::container::Style {
                 background: Some(iced::Background::Color(theme::mantle())),
