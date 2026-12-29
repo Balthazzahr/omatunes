@@ -9137,6 +9137,7 @@ pub fn run() -> iced::Result {
     iced::daemon(AppState::title, AppState::update, AppState::view)
         .subscription(AppState::subscription)
         .font(include_bytes!("../assets/JetBrainsMonoNerdFontMono-Regular.ttf"))
+        .font(include_bytes!("../assets/JetBrainsMonoNerdFontMono-Bold.ttf"))
         .default_font(iced::Font {
             family: iced::font::Family::Name(
                 crate::ui::icons::resolve_font_family(&crate::config::get().font_family)
