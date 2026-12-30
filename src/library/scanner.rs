@@ -521,6 +521,103 @@ mod tests {
         std::fs::remove_dir_all(&dir).unwrap();
     }
 
+    fn ogg_crc(data: &[u8]) -> u32 {
+        let mut table = [0u32; 256];
+        for (i, entry) in table.iter_mut().enumerate() {
+            let mut r = (i as u32) << 24;
+            for _ in 0..8 {
+                r = if r & 0x8000_0000 != 0 {
+                    (r << 1) ^ 0x04c1_1db7
+                } else {
+                    r << 1
+                };
+            }
+            *entry = r;
+        }
+        let mut crc = 0u32;
+        for &b in data {
+            crc = (crc << 8) ^ table[(((crc >> 24) as u8) ^ b) as usize];
+        }
+        crc
+    }
+
+    fn ogg_page(header_type: u8, granule: i64, seq: u32, packet: &[u8]) -> Vec<u8> {
+        let mut segments = Vec::new();
+        let mut remaining = packet.len();
+        while remaining >= 255 {
+            segments.push(255);
+            remaining -= 255;
+        }
+        segments.push(remaining as u8);
+
+        let mut page = Vec::with_capacity(27 + segments.len() + packet.len());
+        page.extend_from_slice(b"OggS");
+        page.push(0);
+        page.push(header_type);
+        page.extend_from_slice(&granule.to_le_bytes());
+        page.extend_from_slice(&1u32.to_le_bytes());
+        page.extend_from_slice(&seq.to_le_bytes());
+        page.extend_from_slice(&0u32.to_le_bytes());
+        page.push(segments.len() as u8);
+        page.extend_from_slice(&segments);
+        page.extend_from_slice(packet);
+        let crc = ogg_crc(&page);
+        page[22..26].copy_from_slice(&crc.to_le_bytes());
+        page
+    }
+
+    /// Builds a minimal Opus/Ogg stream whose `OpusTags` comment is `pad_comment_len`
+    /// bytes long (including `PAD=`). Liking it adds `RATING=100` and `xLIKE=1`,
+    /// letting the test target a rewritten comment packet whose length is an exact
+    /// multiple of 255 bytes.
+    fn write_minimal_opus(path: &Path, pad_comment_len: usize) {
+        let mut head = b"OpusHead".to_vec();
+        head.extend_from_slice(&[1, 2]); // version, channels
+        head.extend_from_slice(&0u16.to_le_bytes()); // pre-skip
+        head.extend_from_slice(&48_000u32.to_le_bytes()); // input rate
+        head.extend_from_slice(&0i16.to_le_bytes()); // output gain
+        head.push(0); // channel mapping family
+
+        let mut tags = b"OpusTags".to_vec();
+        let vendor = b"test";
+        tags.extend_from_slice(&(vendor.len() as u32).to_le_bytes());
+        tags.extend_from_slice(vendor);
+        tags.extend_from_slice(&1u32.to_le_bytes());
+        let comment = format!("PAD={}", "x".repeat(pad_comment_len - 4));
+        tags.extend_from_slice(&(comment.len() as u32).to_le_bytes());
+        tags.extend_from_slice(comment.as_bytes());
+
+        let mut file = Vec::new();
+        file.extend_from_slice(&ogg_page(0x02, 0, 0, &head));
+        file.extend_from_slice(&ogg_page(0x00, -1, 1, &tags));
+        file.extend_from_slice(&ogg_page(0x04, 960, 2, &[0xF8, 0xFF, 0xFE]));
+        std::fs::write(path, file).unwrap();
+    }
+
+    #[test]
+    fn opus_like_write_survives_comment_packet_on_255_byte_boundary() {
+        let dir = std::env::temp_dir().join(format!(
+            "omatunes-opus-tag-boundary-test-{}",
+            std::process::id()
+        ));
+        std::fs::create_dir_all(&dir).unwrap();
+        let track = dir.join("track.opus");
+        // 445-byte PAD comment + tags overhead + RATING=100 + xLIKE=1 == 510 bytes
+        // (an exact multiple of 255, the Ogg lacing edge case that used to corrupt files).
+        write_minimal_opus(&track, 445);
+        assert!(read_tags(&track).is_ok(), "baseline Opus fixture should be readable");
+
+        write_like_status_atomic(&track, true).unwrap();
+        let info = read_tags(&track).expect("liked Opus track must remain readable");
+        assert!(info.liked, "liked status should round-trip through file tags");
+
+        write_like_status_atomic(&track, false).unwrap();
+        let info = read_tags(&track).expect("unliked Opus track must remain readable");
+        assert!(!info.liked, "unlike should clear liked status");
+
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
     #[test]
     fn test_scan_media_dir() {
         let home = std::env::var("HOME").unwrap_or_else(|_| ".".to_string());
