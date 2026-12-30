@@ -279,6 +279,28 @@ pub fn placeholder_handle() -> iced::widget::image::Handle {
         .clone()
 }
 
+fn build_mini_player_icon(
+    rgb: [u8; 3],
+    alpha_scale: f32,
+) -> iced::widget::image::Handle {
+    let raw = include_bytes!("../../assets/OmaTUNES NOTE.png");
+    if let Ok(img) = image::load_from_memory(raw) {
+        let resized = img.resize_exact(96, 96, image::imageops::FilterType::Lanczos3);
+        let mut rgba = resized.to_rgba8();
+        for px in rgba.pixels_mut() {
+            let a = px.0[3];
+            if a > 0 {
+                let out_a = ((a as f32) * alpha_scale).min(255.0) as u8;
+                px.0 = [rgb[0], rgb[1], rgb[2], out_a];
+            }
+        }
+        let (w, h) = rgba.dimensions();
+        iced::widget::image::Handle::from_rgba(w, h, rgba.into_raw())
+    } else {
+        iced::widget::image::Handle::from_bytes(raw.to_vec())
+    }
+}
+
 /// Cached high-contrast monochrome omaTUNES emblem (transparent background)
 /// for overlaying directly on album art without a box backdrop.
 /// `dark_foreground = true` produces a dark charcoal glyph for light artwork;
@@ -287,30 +309,27 @@ pub fn mini_player_icon_handle(dark_foreground: bool) -> iced::widget::image::Ha
     static DARK_HANDLE: OnceLock<iced::widget::image::Handle> = OnceLock::new();
     static LIGHT_HANDLE: OnceLock<iced::widget::image::Handle> = OnceLock::new();
 
-    let build = |rgb: [u8; 3], alpha_scale: f32| -> iced::widget::image::Handle {
-        let raw = include_bytes!("../../assets/OmaTUNES NOTE.png");
-        if let Ok(img) = image::load_from_memory(raw) {
-            let resized = img.resize_exact(96, 96, image::imageops::FilterType::Lanczos3);
-            let mut rgba = resized.to_rgba8();
-            for px in rgba.pixels_mut() {
-                let a = px.0[3];
-                if a > 0 {
-                    let out_a = ((a as f32) * alpha_scale).min(255.0) as u8;
-                    px.0 = [rgb[0], rgb[1], rgb[2], out_a];
-                }
-            }
-            let (w, h) = rgba.dimensions();
-            iced::widget::image::Handle::from_rgba(w, h, rgba.into_raw())
-        } else {
-            iced::widget::image::Handle::from_bytes(raw.to_vec())
-        }
-    };
-
     if dark_foreground {
-        DARK_HANDLE.get_or_init(|| build([28, 32, 44], 0.88)).clone()
+        DARK_HANDLE.get_or_init(|| build_mini_player_icon([28, 32, 44], 0.88)).clone()
     } else {
-        LIGHT_HANDLE.get_or_init(|| build([242, 245, 250], 0.92)).clone()
+        LIGHT_HANDLE.get_or_init(|| build_mini_player_icon([242, 245, 250], 0.92)).clone()
     }
+}
+
+/// Cached omaTUNES emblem tinted to an arbitrary theme foreground color.
+/// Used by the bottom toolbar mini-player button so the emblem inherits the
+/// same color as the adjacent search icon.
+pub fn mini_player_icon_handle_colored(color: iced::Color) -> iced::widget::image::Handle {
+    static COLORED_CACHE: OnceLock<Mutex<HashMap<u32, iced::widget::image::Handle>>> = OnceLock::new();
+    let r = (color.r.clamp(0.0, 1.0) * 255.0).round() as u8;
+    let g = (color.g.clamp(0.0, 1.0) * 255.0).round() as u8;
+    let b = (color.b.clamp(0.0, 1.0) * 255.0).round() as u8;
+    let key = ((r as u32) << 16) | ((g as u32) << 8) | b as u32;
+    let cache = COLORED_CACHE.get_or_init(|| Mutex::new(HashMap::new()));
+    let mut map = cache.lock().unwrap();
+    map.entry(key)
+        .or_insert_with(|| build_mini_player_icon([r, g, b], 1.0))
+        .clone()
 }
 
 #[cfg(test)]

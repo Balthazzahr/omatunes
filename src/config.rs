@@ -123,6 +123,8 @@ pub struct Config {
     pub last_wrapped_auto_shown_year: Option<u32>,
     /// Most recent year for which the 5-day pre-Wrapped countdown auto-popped once
     pub last_wrapped_countdown_shown_year: Option<u32>,
+    /// Last calendar day (`YYYY-MM-DD`) whose pre-Wrapped countdown teaser was opened
+    pub last_wrapped_countdown_viewed_day: Option<String>,
     /// Browse the Artists sidebar by Album Artist tag (falling back to Track Artist when empty)
     pub browse_by_album_artist: bool,
 }
@@ -159,6 +161,7 @@ impl Default for Config {
             show_wrapped_on_new_year: true,
             last_wrapped_auto_shown_year: None,
             last_wrapped_countdown_shown_year: None,
+            last_wrapped_countdown_viewed_day: None,
             browse_by_album_artist: false,
         }
     }
@@ -339,6 +342,20 @@ font_family = "JetBrainsMono Nerd Font Mono"
         assert_eq!(cfg.auto_scan.mode, "manual");
         assert_eq!(cfg.auto_scan.interval_minutes, 15);
         assert!(!cfg.browse_by_album_artist);
+        assert!(cfg.last_wrapped_countdown_viewed_day.is_none());
+    }
+
+    #[test]
+    fn countdown_viewed_day_round_trips() {
+        let mut cfg = Config::default();
+        cfg.last_wrapped_countdown_viewed_day = Some("2026-12-28".to_string());
+
+        let encoded = toml::to_string_pretty(&cfg).expect("config serializes");
+        let decoded: Config = toml::from_str(&encoded).expect("config deserializes");
+        assert_eq!(
+            decoded.last_wrapped_countdown_viewed_day.as_deref(),
+            Some("2026-12-28")
+        );
     }
 
     /// An explicit chain round-trips through serialize/deserialize.

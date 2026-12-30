@@ -7153,11 +7153,7 @@ pub fn view_countdown(state: &AppState) -> Element<'_, Message> {
                 .color(theme::subtext())
                 .into()
         } else {
-            text("Check the corner button each day as New Year's Day approaches")
-                .size(11)
-                .font(icons::ui_font())
-                .color(theme::overlay0())
-                .into()
+            Space::with_width(0).into()
         };
 
         row![

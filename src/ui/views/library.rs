@@ -1637,6 +1637,70 @@ fn track_list_view(state: &AppState) -> Element<'_, Message> {
             })
     );
 
+    // Open Mini Player floating button — sits between the Now Playing queue cue
+    // and the Search button, using the same foreground tone as the search icon.
+    let mini_player_btn = button(
+        container(
+            iced::widget::image(crate::ui::icons::mini_player_icon_handle_colored(theme::subtext()))
+                .width(22)
+                .height(22)
+                .content_fit(iced::ContentFit::Contain),
+        )
+        .center_x(Length::Fill)
+        .center_y(Length::Fill)
+    )
+    .on_press(Message::OpenMiniPlayer)
+    .width(36.0)
+    .height(36.0)
+    .padding(0)
+    .style(move |_theme: &iced::Theme, status: iced::widget::button::Status| {
+        let is_hovered = status == iced::widget::button::Status::Hovered || status == iced::widget::button::Status::Pressed;
+        iced::widget::button::Style {
+            background: Some(iced::Background::Color(if is_hovered {
+                theme::with_alpha(theme::text(), 0.05)
+            } else {
+                iced::Color::TRANSPARENT
+            })),
+            border: iced::Border {
+                radius: 6.0.into(),
+                ..Default::default()
+            },
+            text_color: if is_hovered { theme::text() } else { theme::subtext() },
+            ..Default::default()
+        }
+    });
+
+    let mini_player_tooltip_widget = tooltip(mini_player_btn, "Open Mini Player", iced::widget::tooltip::Position::Top)
+        .gap(4.0)
+        .style(|_theme: &iced::Theme| iced::widget::container::Style {
+            background: Some(iced::Background::Color(theme::surface0())),
+            border: iced::Border {
+                color: theme::overlay0(),
+                width: 1.0,
+                radius: 4.0.into(),
+            },
+            ..Default::default()
+        });
+
+    let floating_mini_player_control = mouse_area(
+        container(mini_player_tooltip_widget)
+            .padding(4)
+            .style(move |_: &iced::Theme| iced::widget::container::Style {
+                background: Some(iced::Background::Color(theme::mantle())),
+                border: iced::Border {
+                    color: theme::surface0(),
+                    width: 1.0,
+                    radius: 6.0.into(),
+                },
+                shadow: iced::Shadow {
+                    color: iced::Color::from_rgba(0.0, 0.0, 0.0, 0.3),
+                    offset: [0.0, 2.0].into(),
+                    blur_radius: 6.0,
+                },
+                ..Default::default()
+            })
+    );
+
     let floating_search_control: Element<'_, Message> = if state.show_song_search {
         let search_clear_btn: Element<'_, Message> = button(
             text("\u{f00d}")
@@ -1896,12 +1960,18 @@ fn track_list_view(state: &AppState) -> Element<'_, Message> {
             .align_x(iced::alignment::Horizontal::Left)
             .align_y(iced::alignment::Vertical::Bottom)
             .padding(iced::Padding { top: 0.0, right: 0.0, bottom: 12.0, left: 12.0 }),
-        container(floating_search_control)
+        container(floating_mini_player_control)
             .width(Length::Fill)
             .height(Length::Fill)
             .align_x(iced::alignment::Horizontal::Left)
             .align_y(iced::alignment::Vertical::Bottom)
             .padding(iced::Padding { top: 0.0, right: 0.0, bottom: 12.0, left: 64.0 }),
+        container(floating_search_control)
+            .width(Length::Fill)
+            .height(Length::Fill)
+            .align_x(iced::alignment::Horizontal::Left)
+            .align_y(iced::alignment::Vertical::Bottom)
+            .padding(iced::Padding { top: 0.0, right: 0.0, bottom: 12.0, left: 116.0 }),
         container(group_by_control)
             .width(Length::Fill)
             .height(Length::Fill)
@@ -1924,7 +1994,24 @@ fn track_list_view(state: &AppState) -> Element<'_, Message> {
 
     if let Some(cd) = state.wrapped_countdown {
         let gold = iced::Color::from_rgb(0.98, 0.80, 0.28);
-        let pill_col = if cd.days_remaining <= 1 { gold } else { theme::accent() };
+        let accent = theme::accent();
+        let pill_col = if cd.days_remaining <= 1 { gold } else { accent };
+        let pulsing = state.wrapped_countdown_pulse;
+        let pulse = if pulsing {
+            crate::wrapped::countdown_pulse_intensity(state.wrapped_countdown_pulse_tick)
+        } else {
+            0.0
+        };
+        let icon_col = if pulsing {
+            theme::lerp_color(theme::overlay0(), accent, 0.25 + 0.75 * pulse)
+        } else {
+            pill_col
+        };
+        let border_col = if pulsing {
+            theme::with_alpha(accent, 0.25 + 0.75 * pulse)
+        } else {
+            pill_col
+        };
         let cd_tooltip_text = if cd.days_remaining == 1 {
             "1 day to go!".to_string()
         } else {
@@ -1936,7 +2023,7 @@ fn track_list_view(state: &AppState) -> Element<'_, Message> {
                 text(crate::ui::icons::ICON_GIFT)
                     .font(crate::ui::icons::NERD_FONT_MONO)
                     .size(16)
-                    .color(pill_col),
+                    .color(icon_col),
             )
             .width(Length::Fill)
             .height(Length::Fill)
@@ -1952,7 +2039,7 @@ fn track_list_view(state: &AppState) -> Element<'_, Message> {
                 || status == iced::widget::button::Status::Pressed;
             iced::widget::button::Style {
                 background: Some(iced::Background::Color(if is_hovered {
-                    theme::with_alpha(pill_col, 0.16)
+                    theme::with_alpha(icon_col, 0.16)
                 } else {
                     iced::Color::TRANSPARENT
                 })),
@@ -1960,7 +2047,7 @@ fn track_list_view(state: &AppState) -> Element<'_, Message> {
                     radius: 6.0.into(),
                     ..Default::default()
                 },
-                text_color: if is_hovered { pill_col } else { theme::text() },
+                text_color: if is_hovered { icon_col } else { theme::text() },
                 ..Default::default()
             }
         });
@@ -1984,19 +2071,30 @@ fn track_list_view(state: &AppState) -> Element<'_, Message> {
         let floating_cd_control = mouse_area(
             container(cd_tooltip)
                 .padding(4)
-                .style(move |_: &iced::Theme| iced::widget::container::Style {
-                    background: Some(iced::Background::Color(theme::mantle())),
-                    border: iced::Border {
-                        color: pill_col,
-                        width: 1.5,
-                        radius: 6.0.into(),
-                    },
-                    shadow: iced::Shadow {
-                        color: iced::Color::from_rgba(0.0, 0.0, 0.0, 0.3),
-                        offset: [0.0, 2.0].into(),
-                        blur_radius: 6.0,
-                    },
-                    ..Default::default()
+                .style(move |_: &iced::Theme| -> iced::widget::container::Style {
+                    let shadow = if pulsing {
+                        iced::Shadow {
+                            color: theme::with_alpha(accent, 0.08 + 0.50 * pulse),
+                            offset: [0.0, 0.0].into(),
+                            blur_radius: 6.0 + 10.0 * pulse,
+                        }
+                    } else {
+                        iced::Shadow {
+                            color: iced::Color::from_rgba(0.0, 0.0, 0.0, 0.3),
+                            offset: [0.0, 2.0].into(),
+                            blur_radius: 6.0,
+                        }
+                    };
+                    iced::widget::container::Style {
+                        background: Some(iced::Background::Color(theme::mantle())),
+                        border: iced::Border {
+                            color: border_col,
+                            width: 1.5,
+                            radius: 6.0.into(),
+                        },
+                        shadow,
+                        ..Default::default()
+                    }
                 }),
         );
 

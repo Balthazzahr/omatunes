@@ -382,6 +382,34 @@ pub fn should_auto_present_countdown(
     Some(cd)
 }
 
+/// Canonical calendar-day key (`YYYY-MM-DD`) stored when a countdown teaser is opened.
+pub fn countdown_day_key(today: NaiveDate) -> String {
+    today.format("%Y-%m-%d").to_string()
+}
+
+/// True when a pre-Wrapped countdown is active for `today` and that day's
+/// teaser has not yet been opened, so the corner gift should pulse.
+pub fn wrapped_countdown_is_unseen(
+    cfg: &Config,
+    countdown: Option<WrappedCountdown>,
+    today: NaiveDate,
+) -> bool {
+    if countdown.is_none() {
+        return false;
+    }
+    let today_key = countdown_day_key(today);
+    cfg.last_wrapped_countdown_viewed_day.as_deref() != Some(today_key.as_str())
+}
+
+/// Slow sinusoidal pulse intensity for the countdown gift icon: `0.0` at the
+/// trough, `1.0` at the peak, driven by a 33 ms tick (~2.5 s full cycle).
+pub fn countdown_pulse_intensity(tick: u32) -> f32 {
+    const CYCLE_SECONDS: f32 = 2.5;
+    const TICK_SECONDS: f32 = 0.033;
+    let phase = tick as f32 * TICK_SECONDS * std::f32::consts::TAU / CYCLE_SECONDS;
+    0.5 - 0.5 * phase.cos()
+}
+
 /// Returns `Some(prev_year)` during the first two weeks of January (Jan 1–14)
 /// when the just-finished calendar year has eligible listening stats.
 pub fn active_january_banner_year(db: &StatsDb, today: NaiveDate) -> Option<u32> {
@@ -2582,5 +2610,36 @@ mod tests {
         let jan1 = NaiveDate::from_ymd_opt(2027, 1, 1).unwrap();
         assert_eq!(active_countdown(&db, jan1), None);
         assert_eq!(active_january_banner_year(&db, jan1), Some(2026));
+    }
+
+    #[test]
+    fn countdown_gift_pulses_until_todays_teaser_is_opened() {
+        let db = make_2026_db();
+        let mut cfg = Config::default();
+        let dec27 = NaiveDate::from_ymd_opt(2026, 12, 27).unwrap();
+        let dec28 = NaiveDate::from_ymd_opt(2026, 12, 28).unwrap();
+
+        let cd27 = active_countdown(&db, dec27);
+        let cd28 = active_countdown(&db, dec28);
+        assert!(wrapped_countdown_is_unseen(&cfg, cd27, dec27));
+        assert!(!wrapped_countdown_is_unseen(&cfg, None, dec27));
+
+        // Opening Dec 27 stops the pulse for the rest of that day, but Dec 28 pulses again.
+        cfg.last_wrapped_countdown_viewed_day = Some(countdown_day_key(dec27));
+        assert!(!wrapped_countdown_is_unseen(&cfg, cd27, dec27));
+        assert!(wrapped_countdown_is_unseen(&cfg, cd28, dec28));
+
+        cfg.last_wrapped_countdown_viewed_day = Some(countdown_day_key(dec28));
+        assert!(!wrapped_countdown_is_unseen(&cfg, cd28, dec28));
+    }
+
+    #[test]
+    fn countdown_pulse_intensity_stays_in_unit_range() {
+        for tick in [0, 1, 19, 38, 57, 76, 114] {
+            let p = countdown_pulse_intensity(tick);
+            assert!((0.0..=1.0).contains(&p), "pulse {p} at tick {tick}");
+        }
+        assert!(countdown_pulse_intensity(0) < 0.01);
+        assert!(countdown_pulse_intensity(38) > 0.99);
     }
 }

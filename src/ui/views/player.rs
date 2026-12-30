@@ -127,10 +127,10 @@ pub fn view(state: &AppState) -> Element<'_, Message> {
     let cover_size = state.player_height - 32.0;
 
     // Album cover (Click opens the enlarged cover viewer; hover shows adaptive-contrast
-    // maximize icon top-right and direct Mini Player button bottom-right)
+    // maximize icon top-right)
     let display_cover = state.get_display_cover();
     let has_cover = display_cover.is_some();
-    let (top_right_light, bottom_right_light) = state.cover_corner_is_light();
+    let top_right_light = state.cover_corner_is_light().0;
 
     let cover_art: Element<Message> = if let Some(handle) = display_cover {
         image(handle)
@@ -182,47 +182,7 @@ pub fn view(state: &AppState) -> Element<'_, Message> {
         .style(iced::widget::button::text)
         .padding(0);
 
-    let cover_layered: Element<Message> = if has_cover && state.is_hovering_player_cover {
-        let mini_btn = iced::widget::tooltip(
-            button(
-                image(icons::mini_player_icon_handle(bottom_right_light))
-                    .width(24)
-                    .height(24)
-                    .content_fit(iced::ContentFit::Contain),
-            )
-            .on_press(Message::OpenMiniPlayer)
-            .padding(2)
-            .style(iced::widget::button::text),
-            container(
-                text("Open Mini Player")
-                    .size(11)
-                    .font(icons::ui_font())
-                    .color(theme::text()),
-            )
-            .padding([4, 8])
-            .style(|_| iced::widget::container::Style {
-                background: Some(iced::Background::Color(theme::surface0())),
-                border: iced::Border {
-                    color: theme::overlay0(),
-                    width: 1.0,
-                    radius: 4.0.into(),
-                },
-                ..Default::default()
-            }),
-            iced::widget::tooltip::Position::Right,
-        );
-
-        let bottom_right_mini = container(mini_btn)
-            .width(cover_size)
-            .height(cover_size)
-            .align_x(iced::alignment::Horizontal::Right)
-            .align_y(iced::alignment::Vertical::Bottom)
-            .padding(7);
-
-        iced::widget::stack![base_cover_btn, bottom_right_mini].into()
-    } else {
-        base_cover_btn.into()
-    };
+    let cover_layered: Element<Message> = base_cover_btn.into();
 
     let cover = iced::widget::mouse_area(cover_layered)
         .on_enter(Message::HoverPlayerCover(true))

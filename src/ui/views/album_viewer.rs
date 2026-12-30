@@ -2,7 +2,7 @@ use std::path::Path;
 use std::time::Duration;
 
 use iced::widget::canvas::{self, Canvas, Frame, Geometry, LineCap, Path as CanvasPath, Stroke};
-use iced::widget::{button, column, container, image, mouse_area, row, scrollable, slider, stack, text, tooltip, Space};
+use iced::widget::{button, column, container, image, mouse_area, row, scrollable, slider, stack, text, tooltip, vertical_slider, Space};
 use iced::{Alignment, Color, Element, Length, Point, Rectangle, Size};
 use lofty::prelude::AudioFile;
 use lofty::probe::Probe;
@@ -1700,9 +1700,106 @@ pub fn album_lightbox_view<'a>(
 
 // ── Standalone Mini Player View (with Top-Left Visualizer Toggle & Overlay) ────
 
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct MiniPlayerTypography {
+    pub title: f32,
+    pub artist: f32,
+    pub time: f32,
+}
+
+fn mini_player_tier(width: f32, height: f32) -> usize {
+    let min_dim = width.min(height);
+    if min_dim >= 460.0 {
+        4
+    } else if min_dim >= 360.0 {
+        3
+    } else if min_dim >= 300.0 {
+        2
+    } else if min_dim >= 250.0 {
+        1
+    } else {
+        0
+    }
+}
+
+/// Five responsive type tiers driven by the smaller window dimension. The
+/// historical 24/19 px pairing is the second-largest tier at the default
+/// 360px window; larger windows unlock one tier above and smaller windows
+/// step down proportionally.
+pub fn mini_player_typography(width: f32, height: f32) -> MiniPlayerTypography {
+    match mini_player_tier(width, height) {
+        4 => MiniPlayerTypography { title: 28.0, artist: 22.0, time: 12.0 },
+        3 => MiniPlayerTypography { title: 24.0, artist: 19.0, time: 11.0 },
+        2 => MiniPlayerTypography { title: 21.0, artist: 16.0, time: 10.0 },
+        1 => MiniPlayerTypography { title: 18.0, artist: 14.0, time: 10.0 },
+        _ => MiniPlayerTypography { title: 15.0, artist: 12.0, time: 9.0 },
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct MiniPlayerControlMetrics {
+    pub nav_icon: u16,
+    pub toggle_icon: u16,
+    pub volume_icon: u16,
+    pub heart_icon: u16,
+    pub top_icon: u16,
+    pub bar_pad_y: f32,
+}
+
+/// Responsive icon sizes and bar padding for the Mini Player overlay. The
+/// current 36/32 px controls and 10 px bar padding stay at the second-largest
+/// tier; shrinking steps everything down so the dark control underlay only
+/// covers what it needs to.
+pub fn mini_player_control_metrics(width: f32, height: f32) -> MiniPlayerControlMetrics {
+    match mini_player_tier(width, height) {
+        4 => MiniPlayerControlMetrics {
+            nav_icon: 40,
+            toggle_icon: 36,
+            volume_icon: 26,
+            heart_icon: 24,
+            top_icon: 18,
+            bar_pad_y: 10.0,
+        },
+        3 => MiniPlayerControlMetrics {
+            nav_icon: 36,
+            toggle_icon: 32,
+            volume_icon: 24,
+            heart_icon: 22,
+            top_icon: 16,
+            bar_pad_y: 10.0,
+        },
+        2 => MiniPlayerControlMetrics {
+            nav_icon: 32,
+            toggle_icon: 28,
+            volume_icon: 22,
+            heart_icon: 20,
+            top_icon: 14,
+            bar_pad_y: 8.0,
+        },
+        1 => MiniPlayerControlMetrics {
+            nav_icon: 28,
+            toggle_icon: 25,
+            volume_icon: 20,
+            heart_icon: 17,
+            top_icon: 13,
+            bar_pad_y: 7.0,
+        },
+        _ => MiniPlayerControlMetrics {
+            nav_icon: 24,
+            toggle_icon: 21,
+            volume_icon: 18,
+            heart_icon: 15,
+            top_icon: 12,
+            bar_pad_y: 6.0,
+        },
+    }
+}
+
 pub fn mini_player_view(state: &AppState) -> Element<'_, Message> {
     let display_track = state.display_track();
     let palette = state.cover_palette();
+    let typo = mini_player_typography(state.mini_player_width, state.mini_player_height);
+    let metrics = mini_player_control_metrics(state.mini_player_width, state.mini_player_height);
 
     let uses_warped_cover = matches!(
         state.mini_player_vis_mode,
@@ -1783,36 +1880,30 @@ pub fn mini_player_view(state: &AppState) -> Element<'_, Message> {
             .map(|m| m.tooltip_label())
             .unwrap_or("Enable Album Visualizer (Bars / Aura / Ripples)");
 
+        let vis_icon_size = ((metrics.top_icon as f32) * 1.3).round() as u16;
         let vis_btn_inner = button(
             text(icons::ICON_VISUALIZER)
                 .font(icons::NERD_FONT_MONO)
-                .size(16)
+                .size(vis_icon_size)
                 .color(vis_accent),
         )
         .on_press(Message::CycleMiniPlayerVisualizer)
-        .padding([5, 8])
+        .padding([6, 9])
         .style(move |_, status| {
             let hovered = matches!(
                 status,
                 iced::widget::button::Status::Hovered | iced::widget::button::Status::Pressed
             );
             iced::widget::button::Style {
-                background: Some(iced::Background::Color(if vis_active {
-                    theme::with_alpha(theme::accent(), if hovered { 0.30 } else { 0.20 })
-                } else if hovered {
-                    Color::from_rgba(0.0, 0.0, 0.0, 0.65)
+                background: if hovered {
+                    Some(iced::Background::Color(Color::from_rgba(0.0, 0.0, 0.0, 0.35)))
                 } else {
-                    Color::from_rgba(0.0, 0.0, 0.0, 0.35)
-                })),
+                    None
+                },
                 text_color: vis_accent,
                 border: iced::Border {
-                    color: if vis_active {
-                        theme::with_alpha(theme::accent(), 0.65)
-                    } else {
-                        Color::from_rgba(1.0, 1.0, 1.0, 0.14)
-                    },
-                    width: 1.0,
                     radius: 6.0.into(),
+                    ..Default::default()
                 },
                 ..Default::default()
             }
@@ -1842,7 +1933,7 @@ pub fn mini_player_view(state: &AppState) -> Element<'_, Message> {
         let close_btn = button(
             text(icons::ICON_TIMES)
                 .font(icons::NERD_FONT_MONO)
-                .size(15)
+                .size(metrics.top_icon.saturating_sub(1).max(11))
                 .color(fg_light),
         )
         .on_press(Message::CloseMiniPlayer)
@@ -1867,18 +1958,59 @@ pub fn mini_player_view(state: &AppState) -> Element<'_, Message> {
             }
         });
 
+        let heart_btn: Element<'_, Message> = if let Some(track) = display_track {
+            let is_liked = track.liked;
+            let like_color = if is_liked { theme::red() } else { fg_muted };
+            tooltip(
+                button(
+                    text(icons::ICON_HEART)
+                        .font(icons::NERD_FONT_MONO)
+                        .size(metrics.heart_icon)
+                        .color(like_color),
+                )
+                .on_press(Message::ToggleLikeTrack(track.clone()))
+                .style(iced::widget::button::text)
+                .padding([2, 4]),
+                container(
+                    text(if is_liked { "Unlike" } else { "Like" })
+                        .size(11)
+                        .font(icons::ui_font())
+                        .color(theme::text()),
+                )
+                .padding([4, 8])
+                .style(|_| iced::widget::container::Style {
+                    background: Some(iced::Background::Color(theme::surface0())),
+                    border: iced::Border {
+                        color: theme::overlay0(),
+                        width: 1.0,
+                        radius: 4.0.into(),
+                    },
+                    ..Default::default()
+                }),
+                tooltip::Position::Bottom,
+            )
+            .into()
+        } else {
+            Space::with_width(0).into()
+        };
+
         let top_bar = container(
             row![
                 column![
-                    text(title_str.clone())
-                        .font(icons::ui_font_for_bold(&title_str))
-                        .shaping(icons::shaping_for(&title_str))
-                        .size(24)
-                        .color(fg_light),
+                    row![
+                        text(title_str.clone())
+                            .font(icons::ui_font_for_bold(&title_str))
+                            .shaping(icons::shaping_for(&title_str))
+                            .size(typo.title)
+                            .color(fg_light),
+                        Space::with_width(8),
+                        heart_btn,
+                    ]
+                    .align_y(Alignment::Center),
                     text(artist_str.clone())
                         .font(icons::ui_font_for(&artist_str))
                         .shaping(icons::shaping_for(&artist_str))
-                        .size(19)
+                        .size(typo.artist)
                         .color(fg_muted),
                 ]
                 .spacing(2)
@@ -1889,87 +2021,57 @@ pub fn mini_player_view(state: &AppState) -> Element<'_, Message> {
             .align_y(Alignment::Start),
         )
         .width(Length::Fill)
-        .padding([10, 12])
+        .padding(iced::Padding {
+            top: metrics.bar_pad_y,
+            right: 12.0,
+            bottom: metrics.bar_pad_y,
+            left: 12.0,
+        })
         .style(|_| iced::widget::container::Style {
             background: Some(iced::Background::Color(Color::from_rgba(0.0, 0.0, 0.0, 0.66))),
             ..Default::default()
         });
 
-        let play_icon = match state.playback_state {
-            PlaybackState::Playing => icons::ICON_PAUSE,
-            _ => icons::ICON_PLAY,
-        };
-        let shuffle_color = if state.shuffle { theme::accent() } else { fg_muted };
-        let repeat_color = if state.repeat { theme::accent() } else { fg_muted };
+        let mini_w = state.mini_player_width.max(1.0);
+        let mini_h = state.mini_player_height.max(1.0);
+        let dense = mini_w < 260.0;
+        let pad_x = if dense { 6.0 } else if mini_w < 330.0 { 8.0 } else { 12.0 };
+        let controls = crate::ui::components::controls::playback_controls_mini(
+            &state.playback_state,
+            state.shuffle,
+            state.repeat,
+            dense,
+            metrics.nav_icon,
+            metrics.toggle_icon,
+        );
 
-        let ctrl_btn = |icon: &'static str, size: u16, color: Color, msg: Message| {
-            button(
-                text(icon)
-                    .font(icons::NERD_FONT_MONO)
-                    .size(size)
-                    .color(color),
-            )
-            .on_press(msg)
-            .padding([6, 10])
-            .style(move |_, status| {
-                let hovered = matches!(
-                    status,
-                    iced::widget::button::Status::Hovered | iced::widget::button::Status::Pressed
-                );
-                iced::widget::button::Style {
-                    background: if hovered {
-                        Some(iced::Background::Color(Color::from_rgba(1.0, 1.0, 1.0, 0.14)))
-                    } else {
-                        None
-                    },
-                    text_color: color,
-                    border: iced::Border {
-                        radius: 6.0.into(),
-                        ..Default::default()
-                    },
-                    ..Default::default()
-                }
-            })
-        };
-
-        let play_btn = button(
-            text(play_icon)
+        let volume_open = state.mini_volume_popover_open;
+        let volume_btn = button(
+            text(icons::ICON_VOL_UP)
                 .font(icons::NERD_FONT_MONO)
-                .size(22)
-                .color(theme::base()),
+                .color(if volume_open { theme::accent() } else { fg_muted })
+                .size(metrics.volume_icon),
         )
-        .on_press(Message::PlayPause)
-        .padding([8, 14])
-        .style(|_, status| {
-            let hovered = matches!(
-                status,
-                iced::widget::button::Status::Hovered | iced::widget::button::Status::Pressed
-            );
-            let bg = if hovered {
-                theme::with_alpha(theme::accent(), 0.88)
-            } else {
-                theme::accent()
-            };
-            iced::widget::button::Style {
-                background: Some(iced::Background::Color(bg)),
-                text_color: theme::base(),
-                border: iced::Border {
-                    radius: 6.0.into(),
-                    ..Default::default()
-                },
-                ..Default::default()
-            }
-        });
+        .on_press(Message::ToggleMiniVolumePopover)
+        .style(iced::widget::button::text)
+        .padding([8, 6]);
 
-        let controls_row = row![
-            ctrl_btn(icons::ICON_SHUFFLE, 16, shuffle_color, Message::ToggleShuffle),
-            ctrl_btn(icons::ICON_PREV, 18, fg_light, Message::PreviousTrack),
-            play_btn,
-            ctrl_btn(icons::ICON_NEXT, 18, fg_light, Message::NextTrack),
-            ctrl_btn(icons::ICON_REPEAT, 16, repeat_color, Message::ToggleRepeat),
-        ]
-        .spacing(6)
-        .align_y(Alignment::Center);
+        let controls_height = f32::from(metrics.nav_icon) * 1.3 + 16.0;
+        let controls_row: Element<'_, Message> = container(
+            stack![
+                container(controls)
+                    .width(Length::Fill)
+                    .height(Length::Shrink)
+                    .center_x(Length::Fill),
+                container(volume_btn)
+                    .width(Length::Fill)
+                    .height(Length::Fill)
+                    .align_x(iced::alignment::Horizontal::Right)
+                    .align_y(iced::alignment::Vertical::Center),
+            ],
+        )
+        .width(Length::Fill)
+        .into();
 
         let duration = state.duration;
         let progress = if duration.is_zero() {
@@ -1983,32 +2085,39 @@ pub fn mini_player_view(state: &AppState) -> Element<'_, Message> {
         };
 
         let timeline_row = row![
-            text(fmt_dur(state.position)).size(11).color(fg_muted),
+            text(fmt_dur(state.position)).size(typo.time).color(fg_muted),
             slider(0.0..=1.0f64, progress, move |v| {
                 Message::Seek(Duration::from_secs_f64(v * duration.as_secs_f64()))
             })
             .step(0.001)
             .width(Length::Fill),
-            text(fmt_dur(duration)).size(11).color(fg_muted),
+            text(fmt_dur(duration)).size(typo.time).color(fg_muted),
         ]
         .spacing(8)
         .align_y(Alignment::Center);
 
         let bottom_bar = container(
             column![
-                container(controls_row).width(Length::Fill).center_x(Length::Fill),
+                controls_row,
                 timeline_row,
             ]
             .spacing(8)
             .width(Length::Fill),
         )
         .width(Length::Fill)
-        .padding([10, 12])
+        .padding(iced::Padding {
+            top: metrics.bar_pad_y,
+            right: pad_x,
+            bottom: metrics.bar_pad_y,
+            left: pad_x,
+        })
         .style(|_| iced::widget::container::Style {
             background: Some(iced::Background::Color(Color::from_rgba(0.0, 0.0, 0.0, 0.70))),
             ..Default::default()
         });
 
+        // Transparent overlay: only the top and bottom bars darken the artwork,
+        // exactly as much as the title and controls need.
         let overlay = container(
             column![
                 top_bar,
@@ -2019,13 +2128,76 @@ pub fn mini_player_view(state: &AppState) -> Element<'_, Message> {
             .height(Length::Fill),
         )
         .width(Length::Fill)
-        .height(Length::Fill)
-        .style(|_| iced::widget::container::Style {
-            background: Some(iced::Background::Color(Color::from_rgba(0.0, 0.0, 0.0, 0.18))),
-            ..Default::default()
-        });
+        .height(Length::Fill);
 
         layers = layers.push(overlay);
+
+        // Click-to-open vertical volume popover anchored above the volume button.
+        // A full-window transparent dismiss layer sits below the panel, so any
+        // click away (including on the volume button again) closes it.
+        if volume_open {
+            let timeline_h = (typo.time * 1.35).max(16.0);
+            let bottom_bar_height =
+                2.0 * metrics.bar_pad_y + controls_height + 8.0 + timeline_h;
+            let popover_bottom = bottom_bar_height + 8.0;
+            let volume_pct = (state.volume * 100.0).round() as u32;
+            let panel_height = (mini_h - popover_bottom - 48.0).clamp(76.0, 150.0);
+            let slider_h = (panel_height - 36.0).max(40.0);
+            let volume_panel: Element<'_, Message> = container(
+                column![
+                    text(format!("{volume_pct}%"))
+                        .size(11)
+                        .font(icons::ui_font_bold())
+                        .color(fg_light),
+                    vertical_slider(0.0..=1.0f32, state.volume, Message::VolumeChanged)
+                        .step(0.01_f32)
+                        .width(20.0)
+                        .height(Length::Fixed(slider_h)),
+                ]
+                .spacing(4)
+                .align_x(Alignment::Center),
+            )
+            .padding([8, 8])
+            .style(|_: &iced::Theme| iced::widget::container::Style {
+                background: Some(iced::Background::Color(Color::from_rgba(0.04, 0.04, 0.07, 0.94))),
+                border: iced::Border {
+                    color: theme::with_alpha(theme::accent(), 0.60),
+                    width: 1.0,
+                    radius: 8.0.into(),
+                },
+                shadow: iced::Shadow {
+                    color: Color::from_rgba(0.0, 0.0, 0.0, 0.45),
+                    offset: [0.0, 4.0].into(),
+                    blur_radius: 12.0,
+                },
+                ..Default::default()
+            })
+            .into();
+
+            let dismiss_layer: Element<'_, Message> = mouse_area(
+                container(Space::new(Length::Fill, Length::Fill))
+                    .width(Length::Fill)
+                    .height(Length::Fill),
+            )
+            .on_press(Message::CloseMiniVolumePopover)
+            .into();
+            layers = layers.push(dismiss_layer);
+
+            let popover_panel = mouse_area(volume_panel).on_press(Message::Noop);
+            let popover_layer: Element<'_, Message> = container(popover_panel)
+                .width(Length::Fill)
+                .height(Length::Fill)
+                .align_x(iced::alignment::Horizontal::Right)
+                .align_y(iced::alignment::Vertical::Bottom)
+                .padding(iced::Padding {
+                    top: 0.0,
+                    right: pad_x,
+                    bottom: popover_bottom,
+                    left: 0.0,
+                })
+                .into();
+            layers = layers.push(popover_layer);
+        }
     }
 
     mouse_area(layers)
@@ -2074,6 +2246,57 @@ mod tests {
         assert_eq!(MiniVisualizerMode::next(Some(MiniVisualizerMode::Aura)), Some(MiniVisualizerMode::Ripples));
         assert_eq!(MiniVisualizerMode::next(Some(MiniVisualizerMode::Ripples)), Some(MiniVisualizerMode::WaveTear));
         assert_eq!(MiniVisualizerMode::next(Some(MiniVisualizerMode::WaveTear)), None);
+    }
+
+    #[test]
+    fn mini_player_typography_steps_between_five_tiers() {
+        // Default 360px window keeps the historical 24/19 pairing: the second-biggest tier.
+        let default_tier = mini_player_typography(360.0, 360.0);
+        assert_eq!(default_tier, MiniPlayerTypography { title: 24.0, artist: 19.0, time: 11.0 });
+
+        // One tier above unlocks only when the window grows past 460px.
+        let biggest = mini_player_typography(480.0, 480.0);
+        assert_eq!(biggest, MiniPlayerTypography { title: 28.0, artist: 22.0, time: 12.0 });
+
+        // Shrinking knocks down one tier at a time, proportionally.
+        let mut previous = 0.0;
+        for size in [220.0, 270.0, 330.0, 360.0, 480.0] {
+            let tier = mini_player_typography(size, size);
+            assert!(tier.title >= previous, "title must grow monotonically with window size");
+            assert!(tier.artist < tier.title, "artist tier must stay proportionally below title");
+            previous = tier.title;
+        }
+        assert_eq!(mini_player_typography(220.0, 220.0).title, 15.0);
+        // Smaller dimension drives the tier (a short wide window stays compact).
+        assert_eq!(mini_player_typography(600.0, 280.0).title, 18.0);
+    }
+
+    #[test]
+    fn mini_player_icon_metrics_scale_with_typography_tiers() {
+        let default_metrics = mini_player_control_metrics(360.0, 360.0);
+        assert_eq!(default_metrics.nav_icon, 36);
+        assert_eq!(default_metrics.toggle_icon, 32);
+        assert_eq!(default_metrics.volume_icon, 24);
+        assert_eq!(default_metrics.bar_pad_y, 10.0);
+
+        let biggest = mini_player_control_metrics(480.0, 480.0);
+        assert_eq!(biggest.nav_icon, 40);
+        assert_eq!(biggest.toggle_icon, 36);
+
+        let tiny = mini_player_control_metrics(220.0, 220.0);
+        assert_eq!(tiny.nav_icon, 24);
+        assert_eq!(tiny.bar_pad_y, 6.0);
+        assert!(tiny.nav_icon < default_metrics.nav_icon);
+        assert!(tiny.bar_pad_y < default_metrics.bar_pad_y);
+
+        let mut previous_nav = 0;
+        for size in [220.0, 270.0, 330.0, 360.0, 480.0] {
+            let m = mini_player_control_metrics(size, size);
+            assert!(m.nav_icon >= previous_nav);
+            assert!(m.toggle_icon < m.nav_icon);
+            assert!(m.volume_icon < m.toggle_icon);
+            previous_nav = m.nav_icon;
+        }
     }
 
     #[test]

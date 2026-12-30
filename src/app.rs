@@ -254,6 +254,8 @@ pub enum Message {
     HoverPlayerCover(bool),
     OpenMiniPlayer,
     CloseMiniPlayer,
+    ToggleMiniVolumePopover,
+    CloseMiniVolumePopover,
     MiniPlayerHover(bool),
     CycleMiniPlayerVisualizer,
     DisableMiniPlayerVisualizer,
@@ -403,6 +405,7 @@ pub enum Message {
     OpenWrappedCountdown,
     CloseWrappedCountdown,
     WrappedCountdownTick,
+    WrappedGiftPulseTick,
     LaunchWrappedAfterBurst(u32),
     WrappedNextSlide,
     WrappedPrevSlide,
@@ -755,11 +758,18 @@ pub struct AppState {
     pub show_wrapped: Option<crate::ui::views::wrapped::WrappedState>,
     pub show_wrapped_countdown: Option<crate::ui::views::wrapped::WrappedCountdownState>,
     pub wrapped_countdown: Option<crate::wrapped::WrappedCountdown>,
+    /// True when today's countdown teaser has not been opened yet and the
+    /// bottom-right gift icon should pulse until it is clicked.
+    pub wrapped_countdown_pulse: bool,
+    pub wrapped_countdown_pulse_tick: u32,
     pub wrapped_banner_year: Option<u32>,
     pub wrapped_available_years: Vec<u32>,
     pub main_window: Option<iced::window::Id>,
     pub mini_player_window: Option<iced::window::Id>,
     pub mini_player_hovered: bool,
+    pub mini_volume_popover_open: bool,
+    pub mini_player_width: f32,
+    pub mini_player_height: f32,
     pub is_hovering_player_cover: bool,
     /// Full-resolution cover shown in the enlarged cover viewer: (track_id, handle, aspect_ratio).
     pub cover_viewer: Option<(Option<i64>, iced::widget::image::Handle, f32)>,
@@ -1227,6 +1237,12 @@ impl AppState {
                 let today = crate::wrapped::effective_today();
                 crate::stats::get(|db| crate::wrapped::active_countdown(db, today))
             },
+            wrapped_countdown_pulse: {
+                let today = crate::wrapped::effective_today();
+                let countdown = crate::stats::get(|db| crate::wrapped::active_countdown(db, today));
+                crate::wrapped::wrapped_countdown_is_unseen(&cfg, countdown, today)
+            },
+            wrapped_countdown_pulse_tick: 0,
             wrapped_banner_year: {
                 let today = crate::wrapped::effective_today();
                 crate::stats::get(|db| crate::wrapped::active_january_banner_year(db, today))
@@ -1238,6 +1254,9 @@ impl AppState {
             main_window: Some(main_id),
             mini_player_window: None,
             mini_player_hovered: false,
+            mini_volume_popover_open: false,
+            mini_player_width: 360.0,
+            mini_player_height: 360.0,
             is_hovering_player_cover: false,
             cover_viewer: None,
             cover_viewer_flipped: false,
@@ -2963,6 +2982,11 @@ pub fn sort_tracks(tracks: &mut [Track], group_by: crate::db::GroupBy, sort_colu
                         ct.liked = liked;
                     }
                 }
+                if let Some(ref mut st) = self.selected_track {
+                    if st.path == track.path {
+                        st.liked = liked;
+                    }
+                }
                 crate::db::write(|db| {
                     db.liked.insert(track.path.clone(), liked);
                 });
@@ -4362,6 +4386,11 @@ pub fn sort_tracks(tracks: &mut [Track], group_by: crate::db::GroupBy, sort_colu
             }
 
             Message::WindowResized(id, w, h) => {
+                if Some(id) == self.mini_player_window {
+                    self.mini_player_width = w;
+                    self.mini_player_height = h;
+                    return Task::none();
+                }
                 if Some(id) != self.main_window {
                     return Task::none();
                 }
@@ -4385,6 +4414,7 @@ pub fn sort_tracks(tracks: &mut [Track], group_by: crate::db::GroupBy, sort_colu
                 if Some(id) == self.mini_player_window {
                     self.mini_player_window = None;
                     self.mini_player_hovered = false;
+                    self.mini_volume_popover_open = false;
                     self.mini_player_cover = None;
                     Task::none()
                 } else if Some(id) == self.main_window {
@@ -4402,6 +4432,7 @@ pub fn sort_tracks(tracks: &mut [Track], group_by: crate::db::GroupBy, sort_colu
             Message::WindowCursorLeft(id) => {
                 if Some(id) == self.mini_player_window {
                     self.mini_player_hovered = false;
+                    self.mini_volume_popover_open = false;
                 }
                 Task::none()
             }
@@ -4934,6 +4965,17 @@ pub fn sort_tracks(tracks: &mut [Track], group_by: crate::db::GroupBy, sort_colu
                     return iced::window::gain_focus(mini_id);
                 }
 
+                // Visualizer on by default (chromatic glass bars) whenever a new
+                // Mini Player window opens.
+                self.mini_player_vis_mode =
+                    Some(crate::ui::views::album_viewer::MiniVisualizerMode::Bars);
+                self.mini_vis_state =
+                    crate::ui::views::album_viewer::MiniVisRuntimeState::default();
+                self.mini_vis_source_rgba = None;
+                self.mini_vis_rippled_handle = None;
+                self.mini_player_width = 360.0;
+                self.mini_player_height = 360.0;
+
                 let (mini_id, open_task) = iced::window::open(iced::window::Settings {
                     size: iced::Size::new(360.0, 360.0),
                     min_size: Some(iced::Size::new(220.0, 220.0)),
@@ -4947,6 +4989,7 @@ pub fn sort_tracks(tracks: &mut [Track], group_by: crate::db::GroupBy, sort_colu
                 });
                 self.mini_player_window = Some(mini_id);
                 self.mini_player_hovered = false;
+                self.mini_volume_popover_open = false;
 
                 let load_task = if let Some(track) = self.display_track().cloned() {
                     let already_loaded = self
@@ -4968,6 +5011,7 @@ pub fn sort_tracks(tracks: &mut [Track], group_by: crate::db::GroupBy, sort_colu
 
             Message::CloseMiniPlayer => {
                 self.mini_player_hovered = false;
+                self.mini_volume_popover_open = false;
                 self.mini_vis_rippled_handle = None;
                 self.mini_vis_source_rgba = None;
                 if let Some(mini_id) = self.mini_player_window.take() {
@@ -4977,8 +5021,21 @@ pub fn sort_tracks(tracks: &mut [Track], group_by: crate::db::GroupBy, sort_colu
                 }
             }
 
+            Message::ToggleMiniVolumePopover => {
+                self.mini_volume_popover_open = !self.mini_volume_popover_open;
+                Task::none()
+            }
+
+            Message::CloseMiniVolumePopover => {
+                self.mini_volume_popover_open = false;
+                Task::none()
+            }
+
             Message::MiniPlayerHover(hovered) => {
                 self.mini_player_hovered = hovered;
+                if !hovered {
+                    self.mini_volume_popover_open = false;
+                }
                 Task::none()
             }
 
@@ -6902,6 +6959,7 @@ pub fn sort_tracks(tracks: &mut [Track], group_by: crate::db::GroupBy, sort_colu
 
             Message::OpenWrappedCountdown => {
                 if let Some(cd) = self.wrapped_countdown {
+                    self.mark_wrapped_countdown_viewed();
                     let sim_mode = crate::wrapped::is_countdown_sim_enabled();
                     self.show_wrapped_countdown = Some(
                         crate::ui::views::wrapped::WrappedCountdownState::new(
@@ -6927,6 +6985,13 @@ pub fn sort_tracks(tracks: &mut [Track], group_by: crate::db::GroupBy, sort_colu
                     // On Dec 31 -> Jan 1, this triggers the Burst-Open Present -> Wrapped Slide 1!
                     crate::wrapped::advance_sim_day();
                     return self.refresh_wrapped_availability(true);
+                }
+                Task::none()
+            }
+
+            Message::WrappedGiftPulseTick => {
+                if self.wrapped_countdown_pulse {
+                    self.wrapped_countdown_pulse_tick = self.wrapped_countdown_pulse_tick.wrapping_add(1);
                 }
                 Task::none()
             }
@@ -8541,6 +8606,12 @@ pub fn sort_tracks(tracks: &mut [Track], group_by: crate::db::GroupBy, sort_colu
             );
         }
 
+        if self.wrapped_countdown_pulse {
+            base_subs.push(
+                iced::time::every(Duration::from_millis(33)).map(|_| Message::WrappedGiftPulseTick),
+            );
+        }
+
         let mut subs = vec![Subscription::batch(base_subs)];
 
         if self.dragging_sidebar {
@@ -8944,6 +9015,15 @@ pub fn sort_tracks(tracks: &mut [Track], group_by: crate::db::GroupBy, sort_colu
         }
     }
 
+    fn mark_wrapped_countdown_viewed(&mut self) {
+        let today = crate::wrapped::effective_today();
+        let mut cfg = crate::config::get();
+        cfg.last_wrapped_countdown_viewed_day = Some(crate::wrapped::countdown_day_key(today));
+        crate::config::save(cfg);
+        self.wrapped_countdown_pulse = false;
+        self.wrapped_countdown_pulse_tick = 0;
+    }
+
     fn refresh_wrapped_availability(&mut self, allow_auto_open: bool) -> Task<Message> {
         let today = crate::wrapped::effective_today();
         let (countdown, banner, years) = crate::stats::get(|db| {
@@ -8957,6 +9037,13 @@ pub fn sort_tracks(tracks: &mut [Track], group_by: crate::db::GroupBy, sort_colu
         self.wrapped_banner_year = banner;
         self.wrapped_available_years = years;
 
+        let cfg_now = crate::config::get();
+        let pulse_now = crate::wrapped::wrapped_countdown_is_unseen(&cfg_now, countdown, today);
+        if pulse_now && !self.wrapped_countdown_pulse {
+            self.wrapped_countdown_pulse_tick = 0;
+        }
+        self.wrapped_countdown_pulse = pulse_now;
+
         if allow_auto_open
             && self.show_wrapped.is_none()
             && self.show_wrapped_countdown.is_none()
@@ -8964,7 +9051,7 @@ pub fn sort_tracks(tracks: &mut [Track], group_by: crate::db::GroupBy, sort_colu
             && self.show_tag_editor.is_none()
             && !self.all_tracks.is_empty()
         {
-            let mut cfg = crate::config::get();
+            let mut cfg = cfg_now;
 
             // 1. Dec 27–31: Auto-pop the countdown present ONCE per year on first launch!
             let auto_cd = crate::stats::get(|db| {
@@ -8972,7 +9059,11 @@ pub fn sort_tracks(tracks: &mut [Track], group_by: crate::db::GroupBy, sort_colu
             });
             if let Some(cd) = auto_cd {
                 cfg.last_wrapped_countdown_shown_year = Some(cd.target_year);
+                cfg.last_wrapped_countdown_viewed_day =
+                    Some(crate::wrapped::countdown_day_key(today));
                 crate::config::save(cfg);
+                self.wrapped_countdown_pulse = false;
+                self.wrapped_countdown_pulse_tick = 0;
                 let sim_mode = crate::wrapped::is_countdown_sim_enabled();
                 self.show_wrapped_countdown = Some(
                     crate::ui::views::wrapped::WrappedCountdownState::new(
