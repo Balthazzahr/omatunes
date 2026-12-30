@@ -850,6 +850,39 @@ mod tests {
     fn shortlist_is_bounded() {
         assert!(shortlist().len() <= SHORTLIST_LEN);
     }
+
+    /// Regression: cosmic-text only accepts a default-family face whose weight
+    /// exactly matches the requested weight. Without a bundled Bold face, a
+    /// system with no fontconfig fonts falls back to Iced-Icons (no Latin
+    /// glyphs), so bold text renders blank. Both faces must be present in the
+    /// family and resolve at their exact weights.
+    #[test]
+    fn bundled_family_has_normal_and_bold_faces() {
+        let mut db = Database::new();
+        db.load_font_data(
+            include_bytes!("../assets/JetBrainsMonoNerdFontMono-Regular.ttf").to_vec(),
+        );
+        db.load_font_data(
+            include_bytes!("../assets/JetBrainsMonoNerdFontMono-Bold.ttf").to_vec(),
+        );
+
+        for weight in [fontdb::Weight::NORMAL, fontdb::Weight::BOLD] {
+            let id = db
+                .query(&fontdb::Query {
+                    families: &[fontdb::Family::Name("JetBrainsMono Nerd Font Mono")],
+                    weight,
+                    stretch: fontdb::Stretch::Normal,
+                    style: fontdb::Style::Normal,
+                })
+                .expect("bundled JetBrainsMono Nerd Font Mono family must resolve");
+            let face = db.face(id).expect("queried face must exist");
+            assert_eq!(
+                face.weight, weight,
+                "expected an exact {weight:?} face, got {:?}",
+                face.weight
+            );
+        }
+    }
 }
 
 #[cfg(test)]
