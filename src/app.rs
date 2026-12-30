@@ -19,6 +19,20 @@ use crate::ui::{theme, views};
 pub const MIN_SIDEBAR_WIDTH: f32 = 180.0;
 pub const MAX_SIDEBAR_WIDTH: f32 = 400.0;
 
+fn wheel_volume_delta(delta: iced::mouse::ScrollDelta, step: f32) -> f32 {
+    let y = match delta {
+        iced::mouse::ScrollDelta::Lines { y, .. }
+        | iced::mouse::ScrollDelta::Pixels { y, .. } => y,
+    };
+    if y > 0.0 {
+        step
+    } else if y < 0.0 {
+        -step
+    } else {
+        0.0
+    }
+}
+
 pub const MIN_PLAYLIST_HEIGHT: f32 = 80.0;
 
 pub const MIN_VOLUME_SLIDER_WIDTH: f32 = 160.0;
@@ -257,6 +271,8 @@ pub enum Message {
     ToggleMiniVolumePopover,
     CloseMiniVolumePopover,
     MiniPlayerHover(bool),
+    MiniPlayerScrolled(iced::window::Id, iced::mouse::ScrollDelta),
+    MiniPlayerOverlayTick,
     CycleMiniPlayerVisualizer,
     DisableMiniPlayerVisualizer,
     KeyPressed(iced::keyboard::Key),
@@ -770,6 +786,14 @@ pub struct AppState {
     pub mini_volume_popover_open: bool,
     pub mini_player_width: f32,
     pub mini_player_height: f32,
+    /// When the current track changed while the mini player was open; drives the
+    /// 8-second centered song/artist overlay.
+    pub mini_track_change_at: Option<std::time::Instant>,
+    /// When the mini player volume was last changed by mouse wheel; drives the
+    /// brief centered percentage overlay.
+    pub mini_volume_overlay_at: Option<std::time::Instant>,
+    /// (timestamp, show_pause_icon) for the brief centered play/pause feedback.
+    pub mini_play_pause_overlay_at: Option<(std::time::Instant, bool)>,
     pub is_hovering_player_cover: bool,
     /// Full-resolution cover shown in the enlarged cover viewer: (track_id, handle, aspect_ratio).
     pub cover_viewer: Option<(Option<i64>, iced::widget::image::Handle, f32)>,
@@ -839,6 +863,12 @@ impl GroupByControlState {
 }
 
 impl AppState {
+    fn show_mini_play_pause_feedback(&mut self, now_paused: bool) {
+        if self.mini_player_window.is_some() {
+            self.mini_play_pause_overlay_at = Some((std::time::Instant::now(), now_paused));
+        }
+    }
+
     pub fn mark_all_time_changes_viewed(&self) {
         if let Some(ref breakdown) = self.show_period_breakdown {
             if breakdown.period_label == "All-Time" {
@@ -1257,6 +1287,9 @@ impl AppState {
             mini_volume_popover_open: false,
             mini_player_width: 360.0,
             mini_player_height: 360.0,
+            mini_track_change_at: None,
+            mini_volume_overlay_at: None,
+            mini_play_pause_overlay_at: None,
             is_hovering_player_cover: false,
             cover_viewer: None,
             cover_viewer_flipped: false,
@@ -2210,12 +2243,15 @@ pub fn sort_tracks(tracks: &mut [Track], group_by: crate::db::GroupBy, sort_colu
                             if self.current_track.as_ref().map(|ct| ct.id) != Some(sel.id) {
                                 self.queue = (*self.tracks).clone();
                                 self.maybe_shuffle_queue(Some(sel.id));
-                                return self.play_track_internal(sel);
+                                let task = self.play_track_internal(sel);
+                                self.show_mini_play_pause_feedback(false);
+                                return task;
                             }
                         }
                         self.audio.send(AudioCommand::Pause);
                         self.playback_state = PlaybackState::Paused;
                         self.send_mpris(MprisUpdate::Status(PlaybackStatus::Paused));
+                        self.show_mini_play_pause_feedback(true);
                         Task::none()
                     }
                     PlaybackState::Paused => {
@@ -2223,12 +2259,15 @@ pub fn sort_tracks(tracks: &mut [Track], group_by: crate::db::GroupBy, sort_colu
                             if self.current_track.as_ref().map(|ct| ct.id) != Some(sel.id) {
                                 self.queue = (*self.tracks).clone();
                                 self.maybe_shuffle_queue(Some(sel.id));
-                                return self.play_track_internal(sel);
+                                let task = self.play_track_internal(sel);
+                                self.show_mini_play_pause_feedback(false);
+                                return task;
                             }
                         }
                         self.audio.send(AudioCommand::Resume);
                         self.playback_state = PlaybackState::Playing;
                         self.send_mpris(MprisUpdate::Status(PlaybackStatus::Playing));
+                        self.show_mini_play_pause_feedback(false);
                         Task::none()
                     }
                     PlaybackState::Stopped => {
@@ -2236,13 +2275,17 @@ pub fn sort_tracks(tracks: &mut [Track], group_by: crate::db::GroupBy, sort_colu
                             self.queue = (*self.tracks).clone();
                             self.maybe_shuffle_queue(Some(sel.id));
                             self.set_playing_context_from_current_view();
-                            self.play_track_internal(sel)
+                            let task = self.play_track_internal(sel);
+                            self.show_mini_play_pause_feedback(false);
+                            task
                         } else if !self.tracks.is_empty() {
                             self.queue = (*self.tracks).clone();
                             self.maybe_shuffle_queue(None);
                             let play_first = self.queue.first().cloned().unwrap();
                             self.set_playing_context_from_current_view();
-                            self.play_track_internal(play_first)
+                            let task = self.play_track_internal(play_first);
+                            self.show_mini_play_pause_feedback(false);
+                            task
                         } else {
                             Task::none()
                         }
@@ -4416,6 +4459,9 @@ pub fn sort_tracks(tracks: &mut [Track], group_by: crate::db::GroupBy, sort_colu
                     self.mini_player_hovered = false;
                     self.mini_volume_popover_open = false;
                     self.mini_player_cover = None;
+                    self.mini_track_change_at = None;
+                    self.mini_volume_overlay_at = None;
+                    self.mini_play_pause_overlay_at = None;
                     Task::none()
                 } else if Some(id) == self.main_window {
                     self.main_window = None;
@@ -4990,6 +5036,9 @@ pub fn sort_tracks(tracks: &mut [Track], group_by: crate::db::GroupBy, sort_colu
                 self.mini_player_window = Some(mini_id);
                 self.mini_player_hovered = false;
                 self.mini_volume_popover_open = false;
+                self.mini_track_change_at = None;
+                self.mini_volume_overlay_at = None;
+                self.mini_play_pause_overlay_at = None;
 
                 let load_task = if let Some(track) = self.display_track().cloned() {
                     let already_loaded = self
@@ -5014,6 +5063,9 @@ pub fn sort_tracks(tracks: &mut [Track], group_by: crate::db::GroupBy, sort_colu
                 self.mini_volume_popover_open = false;
                 self.mini_vis_rippled_handle = None;
                 self.mini_vis_source_rgba = None;
+                self.mini_track_change_at = None;
+                self.mini_volume_overlay_at = None;
+                self.mini_play_pause_overlay_at = None;
                 if let Some(mini_id) = self.mini_player_window.take() {
                     iced::window::close(mini_id)
                 } else {
@@ -5035,6 +5087,40 @@ pub fn sort_tracks(tracks: &mut [Track], group_by: crate::db::GroupBy, sort_colu
                 self.mini_player_hovered = hovered;
                 if !hovered {
                     self.mini_volume_popover_open = false;
+                }
+                Task::none()
+            }
+
+            Message::MiniPlayerScrolled(id, delta) => {
+                if Some(id) == self.mini_player_window {
+                    let delta_vol = wheel_volume_delta(delta, crate::config::get().volume_step);
+                    if delta_vol != 0.0 {
+                        let v = (self.volume + delta_vol).clamp(0.0, 1.0);
+                        self.volume = v;
+                        self.audio.send(AudioCommand::SetVolume(v));
+                        self.send_mpris(MprisUpdate::Volume(v as f64));
+                        self.mini_volume_overlay_at = Some(std::time::Instant::now());
+                    }
+                }
+                Task::none()
+            }
+
+            Message::MiniPlayerOverlayTick => {
+                let action_duration = crate::ui::views::album_viewer::MINI_ACTION_OVERLAY_DURATION;
+                if let Some(started) = self.mini_track_change_at {
+                    if started.elapsed() >= crate::ui::views::album_viewer::MINI_TRACK_OVERLAY_DURATION {
+                        self.mini_track_change_at = None;
+                    }
+                }
+                if let Some(started) = self.mini_volume_overlay_at {
+                    if started.elapsed() >= action_duration {
+                        self.mini_volume_overlay_at = None;
+                    }
+                }
+                if let Some((started, _)) = self.mini_play_pause_overlay_at {
+                    if started.elapsed() >= action_duration {
+                        self.mini_play_pause_overlay_at = None;
+                    }
                 }
                 Task::none()
             }
@@ -8574,6 +8660,9 @@ pub fn sort_tracks(tracks: &mut [Track], group_by: crate::db::GroupBy, sort_colu
                     iced::Event::Mouse(iced::mouse::Event::ButtonPressed(iced::mouse::Button::Left)) => {
                         Some(Message::GlobalClick)
                     }
+                    iced::Event::Mouse(iced::mouse::Event::WheelScrolled { delta }) => {
+                        Some(Message::MiniPlayerScrolled(id, delta))
+                    }
                     _ => None,
                 }
             }),
@@ -8609,6 +8698,30 @@ pub fn sort_tracks(tracks: &mut [Track], group_by: crate::db::GroupBy, sort_colu
         if self.wrapped_countdown_pulse {
             base_subs.push(
                 iced::time::every(Duration::from_millis(33)).map(|_| Message::WrappedGiftPulseTick),
+            );
+        }
+
+        let action_overlay_duration =
+            crate::ui::views::album_viewer::MINI_ACTION_OVERLAY_DURATION;
+        let mini_overlay_active = self.mini_player_window.is_some()
+            && (self
+                .mini_track_change_at
+                .map(|started| {
+                    started.elapsed()
+                        < crate::ui::views::album_viewer::MINI_TRACK_OVERLAY_DURATION
+                })
+                .unwrap_or(false)
+                || self
+                    .mini_volume_overlay_at
+                    .map(|started| started.elapsed() < action_overlay_duration)
+                    .unwrap_or(false)
+                || self
+                    .mini_play_pause_overlay_at
+                    .map(|(started, _)| started.elapsed() < action_overlay_duration)
+                    .unwrap_or(false));
+        if mini_overlay_active {
+            base_subs.push(
+                iced::time::every(Duration::from_millis(33)).map(|_| Message::MiniPlayerOverlayTick),
             );
         }
 
@@ -8909,6 +9022,9 @@ pub fn sort_tracks(tracks: &mut [Track], group_by: crate::db::GroupBy, sort_colu
         self.audio.send(AudioCommand::SetVolume(self.volume));
         self.current_track = Some(track.clone());
         self.selected_track = Some(track.clone());
+        if self.mini_player_window.is_some() {
+            self.mini_track_change_at = Some(std::time::Instant::now());
+        }
         self.update_live_smart_playlists();
         self.playback_state = PlaybackState::Playing;
         self.position = Duration::ZERO;
@@ -8983,6 +9099,9 @@ pub fn sort_tracks(tracks: &mut [Track], group_by: crate::db::GroupBy, sort_colu
         self.audio.send(AudioCommand::SetVolume(self.volume));
         self.current_track = Some(track.clone());
         self.selected_track = Some(track.clone());
+        if self.mini_player_window.is_some() {
+            self.mini_track_change_at = Some(std::time::Instant::now());
+        }
         self.playback_state = PlaybackState::Playing;
         self.position = start_pos;
         self.duration = track.duration;
@@ -9348,6 +9467,16 @@ mod tests {
         assert_eq!(tracks[2].title, "Lucy in the Sky");
         assert_eq!(tracks[3].album, "Sgt. Pepper");
         assert_eq!(tracks[3].title, "A Day in the Life");
+    }
+
+    #[test]
+    fn mini_player_wheel_delta_steps_volume_by_configured_step() {
+        use iced::mouse::ScrollDelta;
+        assert_eq!(wheel_volume_delta(ScrollDelta::Lines { x: 0.0, y: 1.0 }, 0.05), 0.05);
+        assert_eq!(wheel_volume_delta(ScrollDelta::Lines { x: 0.0, y: -1.0 }, 0.05), -0.05);
+        assert_eq!(wheel_volume_delta(ScrollDelta::Pixels { x: 0.0, y: 12.0 }, 0.1), 0.1);
+        assert_eq!(wheel_volume_delta(ScrollDelta::Pixels { x: 0.0, y: -4.0 }, 0.1), -0.1);
+        assert_eq!(wheel_volume_delta(ScrollDelta::Lines { x: 0.0, y: 0.0 }, 0.05), 0.0);
     }
 }
 

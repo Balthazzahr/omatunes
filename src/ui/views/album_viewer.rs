@@ -1795,6 +1795,56 @@ pub fn mini_player_control_metrics(width: f32, height: f32) -> MiniPlayerControl
     }
 }
 
+pub const MINI_TRACK_OVERLAY_DURATION: Duration = Duration::from_secs(4);
+const MINI_TRACK_OVERLAY_FADE_IN: Duration = Duration::from_millis(450);
+const MINI_TRACK_OVERLAY_FADE_OUT: Duration = Duration::from_millis(1200);
+pub const MINI_ACTION_OVERLAY_DURATION: Duration = Duration::from_millis(1150);
+const MINI_ACTION_OVERLAY_FADE_IN: Duration = Duration::from_millis(130);
+const MINI_ACTION_OVERLAY_FADE_OUT: Duration = Duration::from_millis(380);
+
+fn overlay_fade_alpha(
+    elapsed: Duration,
+    duration: Duration,
+    fade_in: Duration,
+    fade_out: Duration,
+) -> Option<f32> {
+    if elapsed >= duration {
+        return None;
+    }
+    let secs = elapsed.as_secs_f32();
+    let total = duration.as_secs_f32();
+    let fade_in = fade_in.as_secs_f32().max(f32::EPSILON);
+    let fade_out = fade_out.as_secs_f32().max(f32::EPSILON);
+    if secs < fade_in {
+        Some((secs / fade_in).clamp(0.0, 1.0))
+    } else if secs > total - fade_out {
+        Some(((total - secs) / fade_out).clamp(0.0, 1.0))
+    } else {
+        Some(1.0)
+    }
+}
+
+/// Alpha for the centered mini-player track-change overlay: fades in, holds,
+/// then fades out over the full 8-second lifetime.
+pub fn mini_track_overlay_alpha(elapsed: Duration) -> Option<f32> {
+    overlay_fade_alpha(
+        elapsed,
+        MINI_TRACK_OVERLAY_DURATION,
+        MINI_TRACK_OVERLAY_FADE_IN,
+        MINI_TRACK_OVERLAY_FADE_OUT,
+    )
+}
+
+/// Alpha for the brief centered volume / play-pause feedback overlays.
+pub fn mini_action_overlay_alpha(elapsed: Duration) -> Option<f32> {
+    overlay_fade_alpha(
+        elapsed,
+        MINI_ACTION_OVERLAY_DURATION,
+        MINI_ACTION_OVERLAY_FADE_IN,
+        MINI_ACTION_OVERLAY_FADE_OUT,
+    )
+}
+
 pub fn mini_player_view(state: &AppState) -> Element<'_, Message> {
     let display_track = state.display_track();
     let palette = state.cover_palette();
@@ -1863,7 +1913,202 @@ pub fn mini_player_view(state: &AppState) -> Element<'_, Message> {
         }
     }
 
-    if state.mini_player_hovered {
+    // Centered feedback overlays (track change / volume / play-pause).
+    // The latest action wins so two cards never stack in the middle, and while
+    // one is visible it suppresses the normal hover controls until it finishes.
+    let center_overlay_visible = {
+        let track_feedback = state.mini_track_change_at.and_then(|started| {
+            mini_track_overlay_alpha(started.elapsed()).map(|alpha| (started, alpha))
+        });
+        let volume_feedback = state.mini_volume_overlay_at.and_then(|started| {
+            mini_action_overlay_alpha(started.elapsed()).map(|alpha| (started, alpha))
+        });
+        let play_pause_feedback = state.mini_play_pause_overlay_at.and_then(|(started, show_pause)| {
+            mini_action_overlay_alpha(started.elapsed()).map(|alpha| (started, alpha, show_pause))
+        });
+
+        let mut latest_kind = 0u8; // 1 = play/pause, 2 = volume, 3 = track change
+        let mut latest_at: Option<std::time::Instant> = None;
+        for (at, kind) in [
+            (play_pause_feedback.map(|(started, _, _)| started), 1u8),
+            (volume_feedback.map(|(started, _)| started), 2u8),
+            (track_feedback.map(|(started, _)| started), 3u8),
+        ] {
+            if let Some(at) = at {
+                if latest_at.map(|current| at > current).unwrap_or(true) {
+                    latest_at = Some(at);
+                    latest_kind = kind;
+                }
+            }
+        }
+        let overlay_visible = match latest_kind {
+            1 => play_pause_feedback
+                .map(|(_, alpha, _)| alpha > 0.001)
+                .unwrap_or(false),
+            2 => volume_feedback
+                .map(|(_, alpha)| alpha > 0.001)
+                .unwrap_or(false),
+            3 => display_track.is_some()
+                && track_feedback
+                    .map(|(_, alpha)| alpha > 0.001)
+                    .unwrap_or(false),
+            _ => false,
+        };
+
+        let overlay_card_style = move |alpha: f32, strong: bool| iced::widget::container::Style {
+            background: Some(iced::Background::Color(Color::from_rgba(
+                0.02,
+                0.03,
+                0.06,
+                if strong { 0.78 } else { 0.58 } * alpha,
+            ))),
+            border: iced::Border {
+                color: theme::with_alpha(theme::overlay0(), 0.35 * alpha),
+                width: 1.0,
+                radius: 0.0.into(),
+            },
+            shadow: iced::Shadow {
+                color: Color::from_rgba(0.0, 0.0, 0.0, 0.35 * alpha),
+                offset: [0.0, 4.0].into(),
+                blur_radius: 16.0,
+            },
+            ..Default::default()
+        };
+
+        if latest_kind == 1 {
+            if let Some((_, alpha, show_pause)) = play_pause_feedback {
+                if alpha > 0.001 {
+                    let icon = if show_pause { icons::ICON_PAUSE } else { icons::ICON_PLAY };
+                    let icon_size = (state.mini_player_width.min(state.mini_player_height) * 0.22)
+                        .clamp(42.0, 88.0)
+                        .round() as u16;
+                    let badge = container(
+                        text(icon)
+                            .font(icons::NERD_FONT_MONO)
+                            .size(icon_size)
+                            .color(Color::from_rgba(0.96, 0.96, 0.98, alpha)),
+                    )
+                    .padding([16, 18])
+                    .style(move |_| overlay_card_style(alpha, false));
+                    let centered = container(badge)
+                        .width(Length::Fill)
+                        .height(Length::Fill)
+                        .center_x(Length::Fill)
+                        .center_y(Length::Fill);
+                    layers = layers.push(centered);
+                }
+            }
+        } else if latest_kind == 2 {
+            if let Some((_, alpha)) = volume_feedback {
+                if alpha > 0.001 {
+                    let volume_pct = (state.volume * 100.0).round() as u32;
+                    let pct_size = (state.mini_player_width.min(state.mini_player_height) * 0.15)
+                        .clamp(26.0, 56.0)
+                        .round();
+                    let icon_size = (pct_size * 1.08).round() as u16;
+                    let fg = Color::from_rgba(0.96, 0.96, 0.98, alpha);
+                    let badge = container(
+                        row![
+                            text(icons::ICON_VOL_UP)
+                                .font(icons::NERD_FONT_MONO)
+                                .size(icon_size)
+                                .color(fg),
+                            Space::with_width(10),
+                            text(format!("{volume_pct}%"))
+                                .font(icons::ui_font_bold())
+                                .size(pct_size)
+                                .color(fg),
+                        ]
+                        .align_y(Alignment::Center),
+                    )
+                    .padding(iced::Padding {
+                        top: 12.0,
+                        right: 20.0,
+                        bottom: 12.0,
+                        left: 20.0,
+                    })
+                    .style(move |_| overlay_card_style(alpha, false));
+                    let centered = container(badge)
+                        .width(Length::Fill)
+                        .height(Length::Fill)
+                        .center_x(Length::Fill)
+                        .center_y(Length::Fill);
+                    layers = layers.push(centered);
+                }
+            }
+        } else if latest_kind == 3 {
+            if let (Some((_, alpha)), Some(track)) = (track_feedback, display_track) {
+                if alpha > 0.001 {
+                    let title_str = if track.title.trim().is_empty() {
+                        "Unknown Title".to_string()
+                    } else {
+                        track.title.clone()
+                    };
+                    let artist_str = if track.artist.trim().is_empty() {
+                        "Unknown Artist".to_string()
+                    } else {
+                        track.artist.clone()
+                    };
+                    let title_color = Color::from_rgba(0.96, 0.96, 0.98, alpha);
+                    let artist_color = Color::from_rgba(0.92, 0.92, 0.96, 0.82 * alpha);
+
+                    let divider = container(Space::new(Length::Fill, Length::Fixed(1.0)))
+                        .width(Length::Fill)
+                        .style(move |_| iced::widget::container::Style {
+                            background: Some(iced::Background::Color(theme::with_alpha(
+                                theme::accent(),
+                                0.55 * alpha,
+                            ))),
+                            ..Default::default()
+                        });
+
+                    let card_width = (state.mini_player_width - 36.0).clamp(140.0, 320.0);
+                    let card = container(
+                        column![
+                            text(title_str.clone())
+                                .font(icons::ui_font_for_bold(&title_str))
+                                .shaping(icons::shaping_for(&title_str))
+                                .size(typo.title)
+                                .color(title_color)
+                                .align_x(iced::alignment::Horizontal::Center)
+                                .width(Length::Fill)
+                                .wrapping(text::Wrapping::Word),
+                            divider,
+                            text(artist_str.clone())
+                                .font(icons::ui_font_for(&artist_str))
+                                .shaping(icons::shaping_for(&artist_str))
+                                .size(typo.artist)
+                                .color(artist_color)
+                                .align_x(iced::alignment::Horizontal::Center)
+                                .width(Length::Fill)
+                                .wrapping(text::Wrapping::Word),
+                        ]
+                        .spacing(8)
+                        .align_x(Alignment::Center)
+                        .width(Length::Fill),
+                    )
+                    .width(Length::Fixed(card_width))
+                    .padding(iced::Padding {
+                        top: 14.0,
+                        right: 16.0,
+                        bottom: 14.0,
+                        left: 16.0,
+                    })
+                    .style(move |_| overlay_card_style(alpha, true));
+
+                    let centered = container(card)
+                        .width(Length::Fill)
+                        .height(Length::Fill)
+                        .center_x(Length::Fill)
+                        .center_y(Length::Fill);
+                    layers = layers.push(centered);
+                }
+            }
+        }
+        overlay_visible
+    };
+
+    if state.mini_player_hovered && !center_overlay_visible {
         let fg_light = Color::from_rgb(0.96, 0.96, 0.98);
         let fg_muted = Color::from_rgba(0.92, 0.92, 0.96, 0.78);
 
@@ -2201,6 +2446,7 @@ pub fn mini_player_view(state: &AppState) -> Element<'_, Message> {
     }
 
     mouse_area(layers)
+        .on_press(Message::PlayPause)
         .on_enter(Message::MiniPlayerHover(true))
         .on_exit(Message::MiniPlayerHover(false))
         .into()
@@ -2297,6 +2543,36 @@ mod tests {
             assert!(m.volume_icon < m.toggle_icon);
             previous_nav = m.nav_icon;
         }
+    }
+
+    #[test]
+    fn mini_track_overlay_fades_in_holds_and_fades_out_for_four_seconds() {
+        assert_eq!(mini_track_overlay_alpha(Duration::ZERO), Some(0.0));
+        let mid_fade_in = mini_track_overlay_alpha(MINI_TRACK_OVERLAY_FADE_IN / 2).unwrap();
+        assert!((mid_fade_in - 0.5).abs() < 0.02);
+        assert_eq!(mini_track_overlay_alpha(Duration::from_secs(2)), Some(1.0));
+        let mid_fade_out = mini_track_overlay_alpha(
+            MINI_TRACK_OVERLAY_DURATION - MINI_TRACK_OVERLAY_FADE_OUT / 2,
+        )
+        .unwrap();
+        assert!((mid_fade_out - 0.5).abs() < 0.02);
+        assert!(mini_track_overlay_alpha(MINI_TRACK_OVERLAY_DURATION - Duration::from_millis(10)).unwrap() < 0.05);
+        assert_eq!(mini_track_overlay_alpha(MINI_TRACK_OVERLAY_DURATION), None);
+        assert_eq!(mini_track_overlay_alpha(Duration::from_secs(5)), None);
+    }
+
+    #[test]
+    fn mini_action_overlay_alpha_fades_in_and_out_briefly() {
+        assert_eq!(mini_action_overlay_alpha(Duration::ZERO), Some(0.0));
+        let mid_fade_in = mini_action_overlay_alpha(MINI_ACTION_OVERLAY_FADE_IN / 2).unwrap();
+        assert!((mid_fade_in - 0.5).abs() < 0.02);
+        assert_eq!(mini_action_overlay_alpha(Duration::from_millis(500)), Some(1.0));
+        let mid_fade_out = mini_action_overlay_alpha(
+            MINI_ACTION_OVERLAY_DURATION - MINI_ACTION_OVERLAY_FADE_OUT / 2,
+        )
+        .unwrap();
+        assert!((mid_fade_out - 0.5).abs() < 0.02);
+        assert_eq!(mini_action_overlay_alpha(MINI_ACTION_OVERLAY_DURATION), None);
     }
 
     #[test]
