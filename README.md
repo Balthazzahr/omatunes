@@ -285,6 +285,14 @@ The full list — including focus navigation and dialog shortcuts — is in the 
 
 ---
 
+## Contributors
+
+- [Balthazzahr](https://github.com/Balthazzahr) — creator & maintainer
+- [euxarist](https://github.com/euxarist) — bold font bundling fix ([PR #43](https://github.com/Balthazzahr/omatunes/pull/43)), CLI `--version`/`--help` flags ([PR #39](https://github.com/Balthazzahr/omatunes/pull/39)), and Mini Player foundations ([PR #40](https://github.com/Balthazzahr/omatunes/pull/40))
+- [MotraniDev](https://github.com/MotraniDev) — Arabic & complex script text shaping ([PR #42](https://github.com/Balthazzahr/omatunes/pull/42))
+
+---
+
 ## License
  
 Released under the [MIT License](LICENSE).
